@@ -116,7 +116,8 @@ class ContentApiTest extends IntegrationTest {
         String path = "/api/v1/posts/" + published.path("id").asText();
         call(delete(path)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errors[0].errorCode").value("CANNOT_DELETE_PUBLISHED"));
-        call(get(path)).andExpect(status().isOk());
+        call(get(path)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
     }
 
     @Test
