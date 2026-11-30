@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/core";
-import { Selection } from "@tiptap/pm/state";
+import { GapCursor } from "@tiptap/pm/gapcursor";
+import { Selection, TextSelection } from "@tiptap/pm/state";
 
 export interface ImageAttrs {
   src: string;
@@ -8,16 +9,28 @@ export interface ImageAttrs {
 }
 
 /**
- * Inserts an image and moves the cursor to a safe text position after it.
+ * Inserts an image and moves the cursor to a safe position right after it.
  *
  * Inserting an image leaves it selected as a node. Without moving the cursor, the next
  * keystroke or the next inserted image replaces the one that was just added.
+ *
+ * The cursor goes into the following block when that block holds text. When the next block
+ * is something else (another image, a divider), `Selection.near` would select it and the next
+ * keystroke would delete it, so the cursor becomes a gap cursor between the two blocks.
  */
 export function insertImage(editor: Editor, attrs: ImageAttrs): void {
   editor.chain().focus().insertContent({ type: "image", attrs }).run();
-  // Selection.near with bias 1 looks forward, so the cursor lands in the text after the image.
   editor.commands.command(({ tr, dispatch }) => {
-    if (dispatch) tr.setSelection(Selection.near(tr.doc.resolve(tr.selection.to), 1));
+    if (!dispatch) return true;
+    const $after = tr.doc.resolve(tr.selection.to);
+    const next = $after.nodeAfter;
+    if (next?.isTextblock) {
+      tr.setSelection(TextSelection.create(tr.doc, $after.pos + 1));
+    } else if (next) {
+      tr.setSelection(new GapCursor($after));
+    } else {
+      tr.setSelection(Selection.near($after, 1));
+    }
     return true;
   });
 }
