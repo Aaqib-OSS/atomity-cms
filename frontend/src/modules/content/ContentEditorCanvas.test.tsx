@@ -12,6 +12,7 @@ import { ApiError } from "@/types/api";
 import type { Post } from "@/types/post";
 import { ContentEditorCanvas } from "./ContentEditorCanvas";
 import { post, TYPES } from "./form.fixtures";
+import { readRecoveryDraft, writeRecoveryDraft } from "./recoveryDraft";
 
 // Mock only the boundaries: network, router, and UI components unrelated to saving.
 // The real editor state, keyboard listener, save function, and form helpers run.
@@ -23,10 +24,15 @@ const api = vi.hoisted(() => ({
   publishPost: vi.fn(),
   unpublishPost: vi.fn(),
   archivePost: vi.fn(),
+  deletePost: vi.fn(),
+}));
+const router = vi.hoisted(() => ({
+  replace: vi.fn(),
+  push: vi.fn(),
 }));
 vi.mock("./api", () => api);
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => router,
 }));
 vi.mock("@/components/shell/NavigationGuard", () => ({
   useBlockNavigation: () => {},
@@ -690,5 +696,83 @@ describe("ContentEdiorCanvas : Issue #4", () => {
         }),
       );
     });
+  });
+});
+
+describe("ContentEditorCanvas : delete action", () => {
+  it("deletes a draft after confirmation, navigates to /content and removes recovery draft", async () => {
+    writeRecoveryDraft(
+      "p1",
+      {
+        type: "news",
+        title: "Draft in recovery",
+        slug: "draft-in-recovery",
+        excerpt: "",
+        content: { type: "doc" },
+        fields: {},
+      },
+      1,
+    );
+    expect(readRecoveryDraft("p1")).not.toBeNull();
+
+    api.getPost.mockResolvedValue(post({ status: "DRAFT" }));
+    api.deletePost.mockResolvedValue(undefined);
+
+    await loadEditor();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(api.deletePost).toHaveBeenCalledWith("p1");
+    });
+    expect(router.replace).toHaveBeenCalledWith("/content");
+    expect(readRecoveryDraft("p1")).toBeNull();
+  });
+
+  it("keeps the confirmation dialog open and does not navigate away when deletion fails", async () => {
+    api.getPost.mockResolvedValue(post({ status: "DRAFT" }));
+    api.deletePost.mockRejectedValue(new Error("Network error"));
+
+    await loadEditor();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(api.deletePost).toHaveBeenCalledWith("p1");
+    });
+
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByText("Delete content?")).toBeTruthy();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("allows deleting an archived item", async () => {
+    api.getPost.mockResolvedValue(post({ status: "ARCHIVED" }));
+    api.deletePost.mockResolvedValue(undefined);
+
+    await loadEditor();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(api.deletePost).toHaveBeenCalledWith("p1");
+    });
+  });
+
+  it("does not offer delete for published items", async () => {
+    api.getPost.mockResolvedValue(post({ status: "PUBLISHED" }));
+
+    await loadEditor();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
   });
 });

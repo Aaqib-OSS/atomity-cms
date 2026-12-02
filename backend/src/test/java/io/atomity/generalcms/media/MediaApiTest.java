@@ -140,6 +140,26 @@ class MediaApiTest extends IntegrationTest {
         mockMvc.perform(get(media.path("url").asText())).andExpect(status().isNotFound());
     }
 
+    @Test
+    void deletingPostRemovesImageAssociationAndAllowsMediaDeletion() throws Exception {
+        JsonNode media = upload("inline.png", "image/png", TestImages.encode("png", 20, 20));
+        String id = media.path("id").asText();
+        String postId = createPostWithImage(media);
+
+        call(get("/api/v1/media")).andExpect(jsonPath("$.data[0].usageCount").value(1));
+        call(delete("/api/v1/media/" + id)).andExpect(status().isConflict());
+
+        call(delete("/api/v1/posts/" + postId)).andExpect(status().isNoContent());
+
+        call(get("/api/v1/media")).andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(id))
+                .andExpect(jsonPath("$.data[0].usageCount").value(0));
+        mockMvc.perform(get(media.path("url").asText())).andExpect(status().isOk());
+
+        call(delete("/api/v1/media/" + id)).andExpect(status().isNoContent());
+        mockMvc.perform(get(media.path("url").asText())).andExpect(status().isNotFound());
+    }
+
     private String createPostWithImage(JsonNode media) throws Exception {
         Map<String, Object> image = Map.of("type", "image",
                 "attrs", Map.of("src", media.path("url").asText(), "mediaId", media.path("id").asText()));
