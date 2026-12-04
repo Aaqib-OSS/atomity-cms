@@ -60,14 +60,20 @@ describe("Menu keyboard navigation : Issue #45", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it("runs the action, closes and returns focus to the trigger on selection", () => {
-    const archive = item("Archive");
+  it("returns focus to the trigger before running the selected action", () => {
+    let focusedDuringSelect: Element | null = null;
+    const archive = item("Archive", {
+      onSelect: vi.fn(() => {
+        focusedDuringSelect = document.activeElement;
+      }),
+    });
     const trigger = renderMenu([item("Duplicate"), archive]);
 
     press("ArrowDown");
     fireEvent.click(document.activeElement!);
 
     expect(archive.onSelect).toHaveBeenCalledTimes(1);
+    expect(focusedDuringSelect).toBe(trigger);
     expect(screen.queryByRole("menu")).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
@@ -75,6 +81,12 @@ describe("Menu keyboard navigation : Issue #45", () => {
   it("closes on Tab without trapping focus", () => {
     renderMenu([item("Duplicate")]);
     press("Tab");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("closes on Shift+Tab without trapping focus", () => {
+    renderMenu([item("Duplicate")]);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Tab", shiftKey: true });
     expect(screen.queryByRole("menu")).toBeNull();
   });
 });
