@@ -785,8 +785,9 @@ describe("ContentEditorCanvas : Issue #47", () => {
     const classes = sidebar.className.split(" ");
     expect(classes).toContain("lg:self-start");
     expect(classes).toContain("lg:sticky");
-    expect(classes).toContain("lg:top-[77px]");
-    expect(classes).toContain("lg:max-h-[calc(100dvh_-_50px_-_53px_-_48px)]");
+    expect(classes).toContain("lg:top-[calc(var(--page-pad)_+_53px)]");
+    expect(classes).toContain("lg:max-h-[calc(100dvh_-_var(--shell-topbar-h)_-_53px_-_var(--page-pad)_-_var(--page-pad))]");
     expect(classes).toContain("lg:overflow-y-auto");
+  expect(classes).toContain("lg:overscroll-contain");
   });
 });

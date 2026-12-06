@@ -519,7 +519,7 @@ function ContentEditor({
           )}
         </div>
 
-        <aside aria-label="Content settings" className="min-w-0 lg:self-start lg:sticky lg:top-[77px] lg:max-h-[calc(100dvh_-_50px_-_53px_-_48px)] lg:overflow-y-auto">
+        <aside aria-label="Content settings" className="min-w-0 lg:self-start lg:sticky lg:top-[calc(var(--page-pad)_+_53px)] lg:max-h-[calc(100dvh_-_var(--shell-topbar-h)_-_53px_-_var(--page-pad)_-_var(--page-pad))] lg:overflow-y-auto lg:overscroll-contain">
           <EditorSidebar
             form={form}
             type={type}
