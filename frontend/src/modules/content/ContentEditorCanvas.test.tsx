@@ -776,3 +776,18 @@ describe("ContentEditorCanvas : delete action", () => {
     expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
   });
 });
+describe("ContentEditorCanvas : Issue #47", () => {
+  it("keeps the properties sidebar independently scrollable on large screens", async () => {
+    await loadEditor();
+    const sidebar = screen.getByRole("complementary", { name: "Content settings" });
+    // jsdom cannot measure real scrolling, so assert the classes that make the
+    // sidebar sticky and independently scrollable at the lg breakpoint.
+    const classes = sidebar.className.split(" ");
+    expect(classes).toContain("lg:self-start");
+    expect(classes).toContain("lg:sticky");
+    expect(classes).toContain("lg:top-[calc(var(--page-pad)_+_53px)]");
+    expect(classes).toContain("lg:max-h-[calc(100dvh_-_var(--shell-topbar-h)_-_53px_-_var(--page-pad)_-_var(--page-pad))]");
+    expect(classes).toContain("lg:overflow-y-auto");
+  expect(classes).toContain("lg:overscroll-contain");
+  });
+});
