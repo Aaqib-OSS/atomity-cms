@@ -1,0 +1,199 @@
+# Automated checks for pull requests and for main (CONTRIBUTING.md, section 6).
+#
+# The workflow always starts (no workflow-level path filters) so that "CI / required" always reports a
+# result. The "changes" job decides which Makefile checks a change needs; the Makefile targets stay the
+# source of truth for what each check runs. "required" is the only job meant to be required by branch
+# protection. "compose (advisory)" reports separately and does not gate "required".
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Read-only token for every job. Pull requests from forks get no secrets (and none are used).
+permissions:
+  contents: read
+
+# A new commit on a pull request cancels that pull request's older run. Runs on main are grouped per
+# commit and never cancelled, so every commit on main gets a final result.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.detect.outputs.backend }}
+      frontend: ${{ steps.detect.outputs.frontend }}
+      consumer: ${{ steps.detect.outputs.consumer }}
+      compose: ${{ steps.detect.outputs.compose }}
+      demo: ${{ steps.detect.outputs.demo }}
+      shared: ${{ steps.detect.outputs.shared }}
+      docs_only: ${{ steps.detect.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          fetch-depth: 0 # full history, for the merge base of a pull request and the range of a push
+          persist-credentials: false
+      - name: Detect affected checks
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_AFTER_SHA: ${{ github.sha }}
+        run: bash .github/scripts/ci-changes.sh
+
+  backend:
+    name: backend (make docker-test)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - run: make docker-test
+
+  frontend:
+    name: frontend (make docker-check)
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - run: make docker-check
+
+  consumer:
+    name: consumer (make consumer-test)
+    needs: changes
+    if: needs.changes.outputs.consumer == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - run: make consumer-test
+
+  # Advisory: builds and starts the stack like the README's Quick start (`make up`), and runs
+  # `make demo` when the example website is affected. Not a dependency of "required"; a failure shows
+  # as its own failed check. It proves the images build and the services start, not API compatibility.
+  compose:
+    name: compose (advisory)
+    needs: changes
+    if: needs.changes.outputs.compose == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # actions/checkout v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create .env from .env.example (README, Quick start)
+        run: cp .env.example .env
+      - name: make up, then make demo when needed
+        env:
+          RUN_DEMO: ${{ needs.changes.outputs.demo }}
+          MAKE_UP_LOG: ${{ runner.temp }}/make-up.log
+        run: bash .github/scripts/compose-smoke.sh
+      - name: Service status and logs
+        if: always()
+        env:
+          MAKE_UP_LOG: ${{ runner.temp }}/make-up.log
+        run: |
+          docker compose --profile demo ps --all || true
+          docker compose --profile demo logs --no-color --tail=200 || true
+          if [ -f "$MAKE_UP_LOG" ]; then tail -n 200 "$MAKE_UP_LOG"; fi
+      - name: Remove this job's Compose resources
+        if: always()
+        run: docker compose --profile demo down --volumes --remove-orphans
+
+  required:
+    name: required
+    if: always()
+    needs: [changes, backend, frontend, consumer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate the automated checks
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          BACKEND_EXPECTED: ${{ needs.changes.outputs.backend }}
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          FRONTEND_EXPECTED: ${{ needs.changes.outputs.frontend }}
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          CONSUMER_EXPECTED: ${{ needs.changes.outputs.consumer }}
+          CONSUMER_RESULT: ${{ needs.consumer.result }}
+          COMPOSE_EXPECTED: ${{ needs.changes.outputs.compose }}
+          SHARED: ${{ needs.changes.outputs.shared }}
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+        run: |
+          set -euo pipefail
+          status=0
+          summary() { echo "$1" >>"$GITHUB_STEP_SUMMARY"; }
+
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "::error::Change detection did not succeed (result: $CHANGES_RESULT)."
+            status=1
+          else
+            # A successful change detection must say exactly true or false for every check; anything
+            # else would skip the component job and must not count as a pass.
+            for output in "backend=${BACKEND_EXPECTED-}" "frontend=${FRONTEND_EXPECTED-}" "consumer=${CONSUMER_EXPECTED-}"; do
+              case ${output#*=} in
+                true | false) ;;
+                *)
+                  echo "::error::Change detection output '${output%%=*}' is '${output#*=}', expected 'true' or 'false'."
+                  status=1 ;;
+              esac
+            done
+          fi
+
+          summary "### Automated checks"
+          summary ""
+          summary "| Check | Needed | Result |"
+          summary "|---|---|---|"
+          # check NAME EXPECTED RESULT: a needed check must succeed; one that was not needed must be skipped.
+          check() {
+            local name=$1 expected=$2 result=$3
+            summary "| $name | ${expected:-false} | ${result:-none} |"
+            if [ "$expected" = "true" ]; then
+              if [ "$result" != "success" ]; then
+                echo "::error::$name was needed but did not succeed (result: $result)."
+                status=1
+              fi
+            elif [ "$result" != "skipped" ] && [ "$result" != "success" ]; then
+              echo "::error::$name was not needed but ended as '$result'."
+              status=1
+            fi
+          }
+          check "make docker-test" "$BACKEND_EXPECTED" "$BACKEND_RESULT"
+          check "make docker-check" "$FRONTEND_EXPECTED" "$FRONTEND_RESULT"
+          check "make consumer-test" "$CONSUMER_EXPECTED" "$CONSUMER_RESULT"
+
+          if [ "$COMPOSE_EXPECTED" = "true" ]; then
+            summary ""
+            summary "Compose startup verification ran as the separate, advisory **compose (advisory)** check. It does not affect this result; check it on the pull request."
+          fi
+          if [ "$DOCS_ONLY" = "true" ]; then
+            summary ""
+            summary "No component checks apply to this change. Documentation, policy and other changes still need human review and the manual verification in CONTRIBUTING.md, section 6."
+            echo "::notice::No component checks apply. Documentation and policy changes still need human review."
+          fi
+          if [ "$SHARED" = "true" ]; then
+            summary ""
+            summary "**A shared interface changed.** Passing component checks do not prove the backend, admin UI and example website still work together: manual end-to-end verification with \`make up\` (and \`make demo\` for the public API or the document format) is still required. The files are listed in the **changes** job summary."
+            echo "::warning::A shared interface changed: manual end-to-end verification is still required (CONTRIBUTING.md, section 6)."
+          fi
+
+          exit "$status"

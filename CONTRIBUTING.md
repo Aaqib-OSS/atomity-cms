@@ -233,12 +233,29 @@ the issue or pull request.
 | Anything under `examples/mock-consumer/` | `make consumer-test` | Renderer tests of the example website, on `examples/mock-consumer/` only |
 | The `Makefile` | All three checks | The checks themselves are defined there |
 | `.gitattributes` | All three checks | It controls how every file is checked out |
+| `.github/workflows/` or `.github/scripts/` (the CI definition) | All three checks | A change to CI must exercise the checks it runs |
 
 **Mixed changes:** every row that matches applies, and you must run the union of their checks. A pull
 request that changes `backend/` and `frontend/` must pass both `make docker-test` and `make docker-check`.
 
 With a local toolchain, `make test` runs the backend tests and `make check` runs the backend tests plus the
 frontend checks; report them in place of the matching Docker commands.
+
+### Automated checks in GitHub Actions
+
+The **CI** workflow (`.github/workflows/ci.yml`) runs the automated checks in the table above on every
+pull request to `main`, choosing them from the paths you changed. Check the results on your pull request
+and fix any failure before you ask for review.
+
+- **`CI / required`** summarises the automated checks: it passes only if every check your change needs
+  passed.
+- A pull request that changes none of the paths in the table (for example documentation only) runs no
+  component checks, and `CI / required` still passes. The manual verification below still applies.
+- For build and Docker configuration, a separate **compose (advisory)** check builds and starts the stack.
+  It does not affect `CI / required`; explain any failure in the pull request.
+- CI does not replace the manual verification below, in particular for shared interfaces, nor review and
+  approval. GitHub does not yet block merging on a failed check; the requirements in this section apply
+  regardless.
 
 ### Build and Docker configuration
 
@@ -298,7 +315,7 @@ request what you did:
 | Your pull request changes | Required verification |
 |---|---|
 | `.githooks/` | Run the changed hook by hand (e.g. make a commit or push that exercises it) and report the outcome |
-| Documentation (`*.md`, `docs/`), `.github/`, `.editorconfig`, `LICENSE` | Inspect the rendered output, open every link you changed, and check that it is consistent with the related documents |
+| Documentation (`*.md`, `docs/`), `.github/` (other than the CI definition), `.editorconfig`, `LICENSE` | Inspect the rendered output, open every link you changed, and check that it is consistent with the related documents |
 | Any other path that matches no row above | Describe the verification you performed and why it is sufficient |
 
 ### Changes you can see
