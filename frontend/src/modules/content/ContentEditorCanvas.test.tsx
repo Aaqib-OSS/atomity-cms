@@ -44,8 +44,20 @@ vi.mock("@/hooks/useUnsavedChangesWarning", () => ({
 vi.mock("@/components/ui/Toast", () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
 }));
-vi.mock("./EditorSidebar", () => ({ EditorSidebar: () => null }));
-vi.mock("./RichTextEditor", () => ({ RichTextEditor: () => null }));
+vi.mock("./EditorSidebar", () => ({
+  EditorSidebar: () => (
+    <>
+      <input id="slug" />
+      <input id="field-section" />
+    </>
+  ),
+}));
+vi.mock("./RichTextEditor", () => ({
+  RichTextEditor: () => <div role="textbox" aria-label="Content" tabIndex={-1} />,
+}));
+//It were just a placeholders here and I really did want to keep this as it was, but unfortunately
+// I had to change it, but as I can see other tests trying to find through name"Title"
+//So this change have to not affect on them
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -83,6 +95,11 @@ function savedPost(title: string, version = 4): Post {
 beforeEach(() => {
   localStorage.clear();
   vi.resetAllMocks();
+  Element.prototype.scrollIntoView = vi.fn();
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: vi.fn().mockReturnValue({ matches: false } as unknown as MediaQueryList),
+  });
   api.getContentTypes.mockResolvedValue(TYPES);
   api.getPost.mockResolvedValue(post());
 });
@@ -774,5 +791,76 @@ describe("ContentEditorCanvas : delete action", () => {
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
 
     expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+  });
+});
+describe("ContentEditorCanvas : focus on invalid field", () => {
+  async function expectFocused(element: HTMLElement | null, behavior: ScrollBehavior = "smooth") {
+    await waitFor(() => expect(document.activeElement).toBe(element));
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior });
+  }
+
+  it("focuses Title on save() validation error and respects reduced motion", async () => {
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true }as unknown as MediaQueryList);
+    await loadEditor();
+    editTitle("x".repeat(201));
+    pressSaveShortcut();
+
+    await expectFocused(screen.getByRole("textbox", { name: "Title" }), "auto");
+  });
+
+  it("focuses body on publish() validation error", async () => {
+    api.getPost.mockResolvedValue(post({ title: "Title", content: { type: "doc" } }));
+    await loadEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+
+    await expectFocused(screen.getByRole("textbox", { name: "Content" }));
+  });
+//
+  it("focuses custom sidebar field (Documentation / Section) on publish() validation error", async () => {
+    api.getPost.mockResolvedValue(post({ type: "docs", title: "Doc", fields: {} }));
+    await loadEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+
+    await expectFocused(document.getElementById("field-section"));
+  });
+
+  it("focuses #slug when server returns SLUG_TAKEN", async () => {
+    api.updatePost.mockRejectedValue(new ApiError("SLUG_TAKEN", "Taken", 409));
+    await loadEditor();
+    editTitle("Taken");
+    pressSaveShortcut();
+
+    await expectFocused(document.getElementById("slug"));
+  });
+
+  it("focuses invalid field when server returns NOT_PUBLISHABLE", async () => {
+    const req = deferred<Post>();
+    api.getPost.mockResolvedValue(post({ type: "docs", title: "Doc", fields: { section: "Intro" } }));
+    api.publishPost.mockReturnValue(req.promise);
+
+    await loadEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+    editTitle("");
+    await act(async () => req.reject(new ApiError("NOT_PUBLISHABLE", "Missing title", 422)));
+
+    await expectFocused(screen.getByRole("textbox", { name: "Title" }));
+  });
+
+  it.each([
+    ["conflict", new ApiError("VERSION_CONFLICT", "Conflict", 409)],
+    ["validation", new ApiError("VALIDATION_ERROR", "Invalid", 400)],
+    ["other", new ApiError("NETWORK_ERROR", "Offline", 500)],
+  ])("does not move focus or scroll on %s error", async (_kind, error) => {
+    api.updatePost.mockRejectedValue(error);
+    await loadEditor();
+    editTitle("Edit");
+
+    const anchor = screen.getByRole("button", { name: "More actions" });
+    anchor.focus();
+    pressSaveShortcut();
+
+    await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(1));
+    expect(document.activeElement).toBe(anchor);
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
   });
 });

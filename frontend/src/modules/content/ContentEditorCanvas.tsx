@@ -38,7 +38,7 @@ import {
   validateForm,
   withTitle,
   type EditorForm,
-  type FormFieldValue,
+  type FormFieldValue, InvalidTarget, FirstInvalidTarget,
 } from "./form";
 import { RichTextEditor } from "./RichTextEditor";
 import {
@@ -194,6 +194,9 @@ function ContentEditor({
   const [banner, setBanner] = useState<Banner | null>(null);
   const [slugError, setSlugError] = useState<string | undefined>();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [focusRequest, setFocusRequest] = useState<{ includePublishProblems: boolean } | null>(null);
+  const handledFocusRef = useRef<{ includePublishProblems: boolean } | null>(null);
+
 
   // The slug follows the title until someone edits it by hand.
   const slugFollows = useRef(slugFollowsTitle(initial));
@@ -256,8 +259,12 @@ function ContentEditor({
     } else {
       toast.error(failure.message);
     }
-    if (failure.kind === "slug-taken") setSlugError(failure.message);
-    if (failure.kind === "not-publishable") setPublishTried(true);
+    if (failure.kind === "slug-taken"){ setSlugError(failure.message);
+      setFocusRequest({includePublishProblems: false});
+    }
+    if (failure.kind === "not-publishable"){ setPublishTried(true);
+      setFocusRequest({includePublishProblems: true})
+    }
   };
 
   /** Saves the form; resolves to the saved item, or null if it couldn't be saved. */
@@ -274,6 +281,7 @@ function ContentEditor({
     }
     if (hasErrors(errors)) {
       setShowErrors(true);
+      setFocusRequest({includePublishProblems: false});
       toast.error("Fix the highlighted fields before saving.");
       return null;
     }
@@ -355,6 +363,7 @@ function ContentEditor({
     if (problems.length > 0) {
       // Same checks as the server; it would answer 422 NOT_PUBLISHABLE, so don't make the round trip.
       setPublishTried(true);
+      setFocusRequest({includePublishProblems: true});
       setBanner({ kind: "not-publishable", message: describePublishProblems(problems) });
       return;
     }
@@ -378,6 +387,22 @@ function ContentEditor({
   const titleProblem = showPublishProblems ? problems.find((problem) => problem.target === "title") : undefined;
   const contentProblem = showPublishProblems ? problems.find((problem) => problem.target === "content") : undefined;
   const titleError = errors.title ?? (titleProblem ? "Add a title to publish." : undefined);
+
+  useEffect(() => {
+    if(!focusRequest||handledFocusRef.current===focusRequest){
+      return;
+    }
+    handledFocusRef.current = focusRequest;
+    const target=FirstInvalidTarget({errors,
+      problems:focusRequest?.includePublishProblems? problems:[],
+      slugError,
+      type
+    });
+    if(target) {
+      focusOnInvalid(target);
+    }
+  }, [focusRequest,errors,problems,type,slugError]);
+
 
   return (
     <div className="flex flex-col">
@@ -567,6 +592,34 @@ function ContentEditor({
       )}
     </div>
   );
+}
+const FIELD_IDS: Record<"title" | "slug" | "excerpt", string> = {
+  title: "content-title",
+  slug: "slug",
+  excerpt: "excerpt",
+};
+
+function resolveTarget(target: InvalidTarget):HTMLElement|null {
+  if (target==="body"){
+    return document.querySelector<HTMLElement>(`[role="textbox"][aria-label="Content"]`);
+  }
+  if (typeof target==="object"){
+    return document.getElementById(`field-${target.field}`);
+  }
+  return document.getElementById(FIELD_IDS[target]);
+}
+
+function focusOnInvalid(target: InvalidTarget) {
+  const element =resolveTarget(target);
+  if(!element){
+    return;
+  }
+  const preferReduceMotion=typeof window.matchMedia === "function"&&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;;
+
+    element.scrollIntoView?.({ block:"center",behavior:preferReduceMotion? "auto":"smooth"});
+    element.focus({preventScroll: true});
+
 }
 
 function StatusBanner({ banner, onReload, onDismiss }: { banner: Banner; onReload: () => void; onDismiss: () => void }) {

@@ -51,7 +51,9 @@ export function RichTextEditor({ value, onChange }: RichTextEditorProps) {
   });
 
   return (
-    <div className="rounded-lg border-[1.5px] border-line bg-card shadow-card">
+    <div
+
+      className="rounded-lg border-[1.5px] border-line bg-card shadow-card">
       {editor ? <Toolbar editor={editor} /> : <div className="h-[42px] border-b border-line" />}
       <EditorContent editor={editor} className="min-h-[420px] px-6 py-5" />
     </div>
