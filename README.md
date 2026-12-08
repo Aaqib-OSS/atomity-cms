@@ -190,51 +190,57 @@ atomity-cms/
 ## Picking up a task
 
 Work in this repository is tracked as [GitHub issues](https://github.com/atomityhq/atomity-cms/issues).
-Internship candidates and regular contributors follow the same process, from choosing an issue to a
-merged pull request.
+Internship candidates and regular contributors follow the same process. This section is a summary:
+[CONTRIBUTING.md](CONTRIBUTING.md) is the complete, authoritative policy, and you must read it before you
+comment on an issue.
 
 ```text
-pick an issue ──► comment to claim it ──► fork + branch ──► commit ──► push ──► pull request
-                                                                                      │
-                                                                       review ──► merge to main
+find an issue ──► check existing work ──► submit a proposal ──► maintainer approval ──► assignment
+                                                                                             │
+   merge ◄── final verification ◄── review and revisions ◄── pull request ◄── implementation ┘
 ```
 
-1. **Choose an issue.** Browse the [open issues](https://github.com/atomityhq/atomity-cms/issues) and
-   pick one that has no assignee and no open pull request. Issues labelled `good first issue` or
-   `help wanted` are good places to start. If no suitable issue exists, you may report a bug or a
-   feature idea with the bug report or feature request form, then wait for a maintainer to confirm the
-   scope before you start implementing it.
-2. **Claim it.** Comment on the issue that you are taking it, before you start, so nobody duplicates the
-   work. Ask scope questions and agree on the approach in that thread: the issue is where scope is settled.
-3. **Fork and branch.** Fork the repository, clone your fork, then branch from `main` using the prefixes in
-   [CONTRIBUTING.md](CONTRIBUTING.md#workflow) (`feat/`, `fix/`, `chore/`, `docs/`),
-   e.g. `git checkout -b fix/head-on-public-routes`.
-4. **Set up locally.** Follow the [Quick start](#quick-start-docker) or
-   [local development](#local-development-without-containers-for-the-apps), then run `make install`
-   (`make hooks` is enough for backend-only work) so the git hooks are active.
-5. **Make the change.** One issue is one focused pull request, unless the maintainers agree otherwise in
-   the issue. Follow [docs/architecture.md](docs/architecture.md) and the
-   [conventions](CONTRIBUTING.md#conventions), and add or update tests for what you changed.
-6. **Verify it.** Run `make docker-test` and `make docker-check` (or `make check` with a local toolchain),
-   plus `make consumer-test` if you touched `examples/mock-consumer`; see [Tests](#tests). For changes you
-   can see, also try them in the running app (`make up`, then `make demo`). The pre-commit hook re-runs the
-   checks for the parts you staged, and the pre-push hook refuses direct pushes to `main`.
-7. **Commit and push.** Use [Conventional Commits](https://www.conventionalcommits.org/), e.g.
-   `fix: allow HEAD on public GET routes`, then push the branch to your fork:
-   `git push -u origin fix/head-on-public-routes`.
-8. **Open a pull request** against `main` of `atomityhq/atomity-cms`. Fill in the template: what changed,
-   how you tested it (the commands you ran and what they showed) and the checklist. Link the issue with
-   `Closes #<number>`.
-9. **Respond to review.** Discuss in the pull request and push follow-up commits to the same branch. A
-   maintainer merges once the review is done.
+1. **Find an issue.** Browse the [open issues](https://github.com/atomityhq/atomity-cms/issues); those
+   labelled `good first issue` or `help wanted` are good places to start. If no suitable issue exists,
+   open one with the bug report or feature request form.
+2. **Check existing work.** Read the whole issue discussion, check whether it is assigned, and look for
+   other proposals and for open or recently closed pull requests.
+3. **Submit a proposal** as a comment on the issue, using the template in
+   [CONTRIBUTING.md](CONTRIBUTING.md#2-registering-interest-and-submitting-a-proposal).
+4. **Wait for maintainer approval.** Maintainers may ask for changes, choose another proposal or decline.
+5. **Receive an explicit assignment.** A maintainer approves the approach in the issue and assigns it to you.
+6. **Begin implementation only after assignment.** Fork, branch and set up locally as described in
+   [CONTRIBUTING.md](CONTRIBUTING.md#5-pull-request-requirements).
+7. **Follow the approved scope and the pull request requirements.** Verify your final commit, report the
+   actual results in the pull request, and respond to every review point. In short (the full path-to-check
+   matrix and its exceptions are in
+   [CONTRIBUTING.md](CONTRIBUTING.md#6-testing-and-verification); the commands are listed under
+   [Tests](#tests)):
+   - run every automated check that matches the paths you changed; if you changed several areas, run the
+     union of their checks;
+   - changes to Dockerfiles, `docker-compose.yml` or other build configuration also need a manual build
+     with `make up` (and `make demo` for the example website);
+   - changes to a shared API or the document format also need end-to-end verification with `make up` (and
+     `make demo`), because the automated checks cannot catch problems across components.
+
+Before you start, note that:
+
+- **Commenting on an issue does not reserve it.** A comment registers interest; it is not an assignment.
+- **An unassigned issue is not automatically available.** Proposals may already be under evaluation.
+- **Issues are not assigned first come, first served.** Maintainers choose on technical merit and scope.
+- **Do not start implementing, and do not open a pull request, before approval and assignment.** This also
+  applies to issues you open yourself. A pull request without them may be closed without review. The only
+  exception is a trivial documentation fix (a typo, a broken link, a minor clarification) that a maintainer
+  has authorised in advance; see
+  [Trivial-change exception](CONTRIBUTING.md#trivial-change-exception).
 
 ## Contributing
 
-Start with [docs/architecture.md](docs/architecture.md) and [CONTRIBUTING.md](CONTRIBUTING.md); to choose,
-claim and deliver a task, follow [Picking up a task](#picking-up-a-task). Good first pieces: a new content
-type, a new field type, better rendering in the example website, more tests (open a feature request first
-and wait for a maintainer to confirm the scope). Everything can be developed and tested locally with the
-commands above; contributing never needs production access. See also our
+Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture.md](docs/architecture.md); the
+contribution workflow is summarised in [Picking up a task](#picking-up-a-task). Good first pieces: a new
+content type, a new field type, better rendering in the example website, more tests. Each needs an issue, an
+approved proposal and an assignment before you start. Everything can be developed and tested locally with
+the commands above; contributing never needs production access. See also our
 [Code of Conduct](CODE_OF_CONDUCT.md) and [SECURITY.md](SECURITY.md).
 
 ## License

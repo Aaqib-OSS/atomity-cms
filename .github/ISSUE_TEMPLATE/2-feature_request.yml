@@ -10,6 +10,10 @@ body:
         Adding a content type or a field is a small change that needs no database migration; see
         [Adding a content type](https://github.com/atomityhq/atomity-cms/blob/main/docs/adding-a-content-type.md).
 
+        **Opening this issue does not assign it to you.** To implement it yourself, post a proposal as a comment
+        once the issue exists, and do not start until a maintainer approves it and assigns the issue to you. See
+        [CONTRIBUTING.md](https://github.com/atomityhq/atomity-cms/blob/main/CONTRIBUTING.md).
+
   - type: textarea
     id: problem
     attributes:
@@ -64,8 +68,18 @@ body:
         - Other
 
   - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched open and closed issues for this request and read the discussion on related issues.
+          required: true
+        - label: I checked open and recently closed pull requests for existing or abandoned work on this.
+          required: true
+
+  - type: checkboxes
     id: contribution
     attributes:
       label: Contribution
       options:
-        - label: I'd be willing to open a pull request for this.
+        - label: I'd like to implement this. I understand that opening this issue does not assign it to me, and that I must not start until a maintainer approves my proposal and assigns the issue to me.

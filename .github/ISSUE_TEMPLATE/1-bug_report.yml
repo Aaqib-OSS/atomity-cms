@@ -9,6 +9,8 @@ body:
         Thanks for taking the time to report this! Please search [existing issues](https://github.com/atomityhq/atomity-cms/issues) first.
         **Security problem?** Don't file it as a public issue. Follow [SECURITY.md](https://github.com/atomityhq/atomity-cms/blob/main/SECURITY.md) instead.
 
+        **Opening this issue does not assign it to you.** To fix it yourself, post a proposal as a comment once the issue exists, and do not start until a maintainer approves it and assigns the issue to you. See [CONTRIBUTING.md](https://github.com/atomityhq/atomity-cms/blob/main/CONTRIBUTING.md).
+
   - type: textarea
     id: description
     attributes:
@@ -111,6 +113,8 @@ body:
       label: Before submitting
       options:
         - label: I searched existing issues and this hasn't been reported yet.
+          required: true
+        - label: I checked open and recently closed pull requests, and none of them already fixes this.
           required: true
         - label: I removed passwords, tokens and other secrets from what I pasted.
           required: true
