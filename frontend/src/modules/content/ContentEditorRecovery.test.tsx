@@ -123,6 +123,17 @@ describe("ContentEditorCanvas recovery with real RichTextEditor : Issue #53", ()
     expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
     focusSpy.mockRestore();
 
+    // Verify the ProseMirror cursor is at the end of the restored document.
+    // Tiptap stores the Editor instance on its contenteditable DOM node as `dom.editor = this`
+    // (see @tiptap/core Editor.mount), so we can read the real ProseMirror selection from the DOM.
+    const restoredTextboxForCursor = screen.getByRole("textbox", { name: "Content" });
+    type TiptapDomNode = HTMLElement & { editor?: { state: { selection: { $head: { pos: number } }; doc: { content: { size: number } } } } };
+    const tiptapEditor = (restoredTextboxForCursor as TiptapDomNode).editor;
+    expect(tiptapEditor).toBeDefined();
+    // Selection.atEnd(doc) places the cursor inside the last block node, after its last character.
+    // That position is doc.content.size - 1 (one before the outer doc's closing token).
+    expect(tiptapEditor!.state.selection.$head.pos).toBe(tiptapEditor!.state.doc.content.size - 1);
+
     // Undo should not revert back to the discarded server body because the editor remounted cleanly.
     const undoBtn = screen.getByRole("button", { name: "Undo (Ctrl+Z)" }) as HTMLButtonElement;
     expect(undoBtn.disabled).toBe(true);
@@ -282,6 +293,11 @@ describe("ContentEditorCanvas recovery with real RichTextEditor : Issue #53", ()
 
     await waitFor(() => {
       expect(readRecoveryDraft(undefined)).toBeNull();
+    });
+
+    // After the first successful save of a new item, the app navigates to the saved item's URL.
+    await waitFor(() => {
+      expect(router.replace).toHaveBeenCalledWith("/content/created-1");
     });
   });
 
