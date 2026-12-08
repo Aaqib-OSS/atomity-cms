@@ -1,6 +1,6 @@
-import {EMPTY_DOC, isDocEmpty} from "@/lib/content";
-import {SLUG_PATTERN, slugify} from "@/lib/slug";
-import type {ContentDoc} from "@/types/content";
+import { EMPTY_DOC, isDocEmpty } from "@/lib/content";
+import { SLUG_PATTERN, slugify } from "@/lib/slug";
+import type { ContentDoc } from "@/types/content";
 import {
   POST_LIMITS,
   type ContentTypeDefinition,
@@ -67,7 +67,7 @@ export function describeDestination(type: ContentTypeDefinition): string {
 // ── Building the form ───────────────────────────────────────────────────
 
 export function emptyForm(typeKey: string): EditorForm {
-  return {type: typeKey, title: "", slug: "", excerpt: "", content: EMPTY_DOC, fields: {}};
+  return { type: typeKey, title: "", slug: "", excerpt: "", content: EMPTY_DOC, fields: {} };
 }
 
 /** A blank form for a new item of the given type. */
@@ -89,7 +89,7 @@ export function formFromPost(post: Post, type: ContentTypeDefinition | undefined
     const value = toFormValue(field, post.fields?.[field.name]);
     if (value !== undefined) fields[field.name] = value;
   }
-  return {type: post.type, title: post.title, slug: post.slug, excerpt: post.excerpt, content: post.content, fields};
+  return { type: post.type, title: post.title, slug: post.slug, excerpt: post.excerpt, content: post.content, fields };
 }
 
 /**
@@ -103,14 +103,14 @@ export function changeType(form: EditorForm, next: ContentTypeDefinition): Edito
     const fits = field.type === "boolean" ? typeof value === "boolean" : typeof value === "string";
     if (fits) fields[field.name] = value;
   }
-  return {...form, type: next.key, fields};
+  return { ...form, type: next.key, fields };
 }
 
 export function setField(form: EditorForm, name: string, value: FormFieldValue | undefined): EditorForm {
-  const fields = {...form.fields};
+  const fields = { ...form.fields };
   if (value === undefined) delete fields[name];
   else fields[name] = value;
-  return {...form, fields};
+  return { ...form, fields };
 }
 
 // ── Slug ────────────────────────────────────────────────────────────────
@@ -125,7 +125,7 @@ export function slugFollowsTitle(item: Pick<Post, "status" | "slug" | "title"> |
 }
 
 export function withTitle(form: EditorForm, title: string, followsTitle: boolean): EditorForm {
-  return followsTitle ? {...form, title, slug: slugify(title)} : {...form, title};
+  return followsTitle ? { ...form, title, slug: slugify(title) } : { ...form, title };
 }
 
 /** Slugs are typed by hand: lowercase, no spaces. The pattern check does the rest. */
@@ -139,7 +139,7 @@ export function normalizeSlugInput(input: string): string {
  * server filled in for an empty one is taken over.
  */
 export function formAfterSave(current: EditorForm, sent: EditorForm, savedSlug: string): EditorForm {
-  return current.slug === sent.slug ? {...current, slug: savedSlug} : current;
+  return current.slug === sent.slug ? { ...current, slug: savedSlug } : current;
 }
 
 // ── Dirty check ─────────────────────────────────────────────────────────
@@ -152,7 +152,7 @@ export function formAfterSave(current: EditorForm, sent: EditorForm, savedSlug: 
  */
 export function snapshotOf(form: EditorForm): string {
   const fields = Object.fromEntries(Object.entries(form.fields).filter(([, value]) => value !== ""));
-  return JSON.stringify(withSortedKeys({...form, fields}));
+  return JSON.stringify(withSortedKeys({ ...form, fields }));
 }
 
 export function isDirty(form: EditorForm, saved: EditorForm | string): boolean {
@@ -203,9 +203,9 @@ export function requestFields(form: EditorForm, type: ContentTypeDefinition): Po
 export function toRequest(form: EditorForm, type: ContentTypeDefinition, version?: number): PostInput {
   const slug = form.slug.trim();
   return {
-    ...(version === undefined ? {type: type.key} : {version}),
+    ...(version === undefined ? { type: type.key } : { version }),
     title: form.title,
-    ...(slug ? {slug} : {}),
+    ...(slug ? { slug } : {}),
     excerpt: form.excerpt,
     content: form.content,
     fields: requestFields(form, type),
@@ -257,7 +257,7 @@ function fieldFormatError(field: FieldDefinition, value: FormFieldValue | undefi
 
 /** Checks run before saving; the API repeats them. Drafts may leave anything empty. */
 export function validateForm(form: EditorForm, type: ContentTypeDefinition | undefined): FormErrors {
-  const errors: FormErrors = {fields: {}};
+  const errors: FormErrors = { fields: {} };
   const slug = form.slug.trim();
   if (form.title.length > POST_LIMITS.title) errors.title = `Keep the title under ${POST_LIMITS.title} characters.`;
   if (slug && !SLUG_PATTERN.test(slug)) errors.slug = "Use lowercase letters, numbers and single hyphens only.";
@@ -286,11 +286,11 @@ function isFilled(field: FieldDefinition, value: FormFieldValue | undefined): bo
  */
 export function publishProblems(form: EditorForm, type: ContentTypeDefinition | undefined): PublishProblem[] {
   const problems: PublishProblem[] = [];
-  if (!form.title.trim()) problems.push({target: "title", missing: "a title"});
-  if (isDocEmpty(form.content)) problems.push({target: "content", missing: "some content"});
+  if (!form.title.trim()) problems.push({ target: "title", missing: "a title" });
+  if (isDocEmpty(form.content)) problems.push({ target: "content", missing: "some content" });
   for (const field of type?.fields ?? []) {
     if (field.required && !isFilled(field, form.fields[field.name])) {
-      problems.push({target: {field: field.name}, missing: `the ${field.label} field`});
+      problems.push({ target: { field: field.name }, missing: `the ${field.label} field` });
     }
   }
   return problems;
@@ -311,10 +311,14 @@ export function describePublishProblems(problems: PublishProblem[]): string {
 export function fieldPublishProblem(problems: PublishProblem[], name: string): PublishProblem | undefined {
   return problems.find((problem) => typeof problem.target === "object" && problem.target.field === name);
 }
-
 export type InvalidTarget = "title" | "body" | "slug" | "excerpt" | { field: string };
 
-export function firstInvalidTarget({errors, problems = [], slugError, type}: {
+export function firstInvalidTarget({
+                                     errors,
+                                     problems = [],
+                                     slugError,
+                                     type,
+                                   }: {
   errors: FormErrors;
   problems?: PublishProblem[];
   slugError?: string;
@@ -332,12 +336,10 @@ export function firstInvalidTarget({errors, problems = [], slugError, type}: {
   if (errors.excerpt) {
     return "excerpt";
   }
-
   for (const field of type?.fields ?? []) {
     if (errors.fields[field.name] || fieldPublishProblem(problems, field.name)) {
-      return {field: field.name};
+      return { field: field.name };
     }
   }
   return null;
-
 }

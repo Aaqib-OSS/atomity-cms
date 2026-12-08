@@ -829,9 +829,12 @@ describe("ContentEditorCanvas : Issue #47", () => {
 
 describe("ContentEditorCanvas : focus on invalid field", () => {
   let focusSpy: ReturnType<typeof vi.spyOn>;
+  let scrollIntoViewMock: ReturnType<typeof vi.fn<Element["scrollIntoView"]>>;
 
   beforeEach(() => {
     focusSpy = vi.spyOn(HTMLElement.prototype, "focus");
+    scrollIntoViewMock = vi.fn<Element["scrollIntoView"]>();
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
   });
 
   afterEach(() => {
@@ -841,8 +844,10 @@ describe("ContentEditorCanvas : focus on invalid field", () => {
   async function expectFocused(element: HTMLElement | null, behavior: ScrollBehavior = "smooth") {
     expect(element).not.toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(element));
-    expect(element!.scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior });
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({ block: "center", behavior });
+    expect(scrollIntoViewMock.mock.instances.at(-1)).toBe(element);
     expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
+    expect(focusSpy.mock.instances.at(-1)).toBe(element);
   }
 
   it("focuses Title on save() validation error and respects reduced motion", async () => {
@@ -880,28 +885,19 @@ describe("ContentEditorCanvas : focus on invalid field", () => {
     await expectFocused(document.getElementById("field-section"));
   });
 
-  it("does not scroll or move focus on Draft Save with publish-only validation errors", async () => {
+  it("focuses the format-invalid field on failing Draft Save even when higher-priority publish-only problems exist", async () => {
     api.getPost.mockResolvedValue(
       post({ type: "docs", title: "", content: { type: "doc" }, fields: {} }),
-    );
-    api.updatePost.mockResolvedValue(
-      post({ type: "docs", title: "", slug: "draft", content: { type: "doc" }, fields: {}, version: 4 }),
     );
 
     await loadEditor();
     const slugInput = document.getElementById("slug") as HTMLInputElement;
-    fireEvent.change(slugInput, { target: { value: "draft" } });
+    fireEvent.change(slugInput, { target: { value: "Invalid Slug" } });
 
-    const saveButton = screen.getByRole("button", { name: "Save draft" });
-    saveButton.focus();
-    focusSpy.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
 
-    fireEvent.click(saveButton);
-
-    await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(1));
-    expect(document.activeElement).toBe(saveButton);
-    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
-    expect(focusSpy).not.toHaveBeenCalledWith({ preventScroll: true });
+    expect(api.updatePost).not.toHaveBeenCalled();
+    await expectFocused(slugInput);
   });
 
   it("does not scroll or move focus on a successful Save", async () => {
@@ -917,7 +913,7 @@ describe("ContentEditorCanvas : focus on invalid field", () => {
 
     await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(1));
     expect(document.activeElement).toBe(saveButton);
-    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+    expect(scrollIntoViewMock).not.toHaveBeenCalled();
     expect(focusSpy).not.toHaveBeenCalledWith({ preventScroll: true });
   });
 
@@ -930,14 +926,14 @@ describe("ContentEditorCanvas : focus on invalid field", () => {
 
     fireEvent.click(publishButton);
     await expectFocused(sectionInput);
-    expect(sectionInput!.scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
 
     publishButton.focus();
     focusSpy.mockClear();
 
     fireEvent.click(publishButton);
     await expectFocused(sectionInput);
-    expect(sectionInput!.scrollIntoView).toHaveBeenCalledTimes(2);
+    expect(scrollIntoViewMock).toHaveBeenCalledTimes(2);
     expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
   });
 
@@ -985,7 +981,7 @@ describe("ContentEditorCanvas : focus on invalid field", () => {
 
     await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(1));
     expect(document.activeElement).toBe(anchor);
-    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+    expect(scrollIntoViewMock).not.toHaveBeenCalled();
     expect(focusSpy).not.toHaveBeenCalledWith({ preventScroll: true });
   });
 });
