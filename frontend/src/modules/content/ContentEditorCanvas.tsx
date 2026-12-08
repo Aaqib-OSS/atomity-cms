@@ -38,7 +38,7 @@ import {
   validateForm,
   withTitle,
   type EditorForm,
-  type FormFieldValue, InvalidTarget, FirstInvalidTarget,
+  type FormFieldValue, InvalidTarget, firstInvalidTarget, FormErrors,
 } from "./form";
 import { RichTextEditor } from "./RichTextEditor";
 import {
@@ -54,6 +54,7 @@ export interface ContentEditorCanvasProps {
   /** The type chosen on the list screen (`?type=`), for a new item. Unknown or missing falls back to the first type. */
   initialType?: string;
 }
+const EMPTY_ERRORS: FormErrors = { fields: {} };
 function PostActionsMenu({
   canArchive,
   onArchive,
@@ -234,6 +235,7 @@ function ContentEditor({
   };
 
   const errors = useMemo(() => validateForm(form, type), [form, type]);
+  const visibleErrors = showErrors ? errors : EMPTY_ERRORS;
   const problems = useMemo(() => publishProblems(form, type), [form, type]);
   const wordCount = useMemo(() => countWords(form.content), [form.content]);
   // Published items must stay complete, so their gaps are always shown; for the rest, once a publish was tried.
@@ -393,7 +395,7 @@ function ContentEditor({
       return;
     }
     handledFocusRef.current = focusRequest;
-    const target=FirstInvalidTarget({errors,
+    const target=firstInvalidTarget({errors:visibleErrors,
       problems:focusRequest?.includePublishProblems? problems:[],
       slugError,
       type
@@ -401,7 +403,7 @@ function ContentEditor({
     if(target) {
       focusOnInvalid(target);
     }
-  }, [focusRequest,errors,problems,type,slugError]);
+  }, [focusRequest,visibleErrors,problems,type,slugError]);
 
 
   return (
@@ -601,7 +603,7 @@ const FIELD_IDS: Record<"title" | "slug" | "excerpt", string> = {
 
 function resolveTarget(target: InvalidTarget):HTMLElement|null {
   if (target==="body"){
-    return document.querySelector<HTMLElement>(`[role="textbox"][aria-label="Content"]`);
+    return document.querySelector<HTMLElement>(`[data-field-target="body"]`);
   }
   if (typeof target==="object"){
     return document.getElementById(`field-${target.field}`);

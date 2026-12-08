@@ -45,15 +45,33 @@ vi.mock("@/components/ui/Toast", () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
 }));
 vi.mock("./EditorSidebar", () => ({
-  EditorSidebar: () => (
+  EditorSidebar: ({
+                    form,
+                    onSlugChange,
+                    onFieldChange,
+                  }: {
+    form?: { slug?: string; fields?: Record<string, unknown> };
+    onSlugChange?: (slug: string) => void;
+    onFieldChange?: (name: string, value: string) => void;
+  }) => (
     <>
-      <input id="slug" />
-      <input id="field-section" />
+      <input
+        id="slug"
+        value={form?.slug ?? ""}
+        onChange={(e) => onSlugChange?.(e.target.value)}
+      />
+      <input
+        id="field-section"
+        value={typeof form?.fields?.section === "string" ? form.fields.section : ""}
+        onChange={(e) => onFieldChange?.("section", e.target.value)}
+      />
     </>
   ),
 }));
 vi.mock("./RichTextEditor", () => ({
-  RichTextEditor: () => <div role="textbox" aria-label="Content" tabIndex={-1} />,
+  RichTextEditor: () => (
+    <div role="textbox" aria-label="Content" data-field-target="body" tabIndex={-1} />
+  ),
 }));
 //It were just a placeholders here and I really did want to keep this as it was, but unfortunately
 // I had to change it, but as I can see other tests trying to find through name"Title"
@@ -808,14 +826,27 @@ describe("ContentEditorCanvas : Issue #47", () => {
   expect(classes).toContain("lg:overscroll-contain");
   });
 });
+
 describe("ContentEditorCanvas : focus on invalid field", () => {
+  let focusSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    focusSpy = vi.spyOn(HTMLElement.prototype, "focus");
+  });
+
+  afterEach(() => {
+    focusSpy?.mockRestore();
+  });
+
   async function expectFocused(element: HTMLElement | null, behavior: ScrollBehavior = "smooth") {
+    expect(element).not.toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(element));
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior });
+    expect(element!.scrollIntoView).toHaveBeenCalledWith({ block: "center", behavior });
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
   }
 
   it("focuses Title on save() validation error and respects reduced motion", async () => {
-    window.matchMedia = vi.fn().mockReturnValue({ matches: true }as unknown as MediaQueryList);
+    window.matchMedia = vi.fn().mockReturnValue({ matches: true } as unknown as MediaQueryList);
     await loadEditor();
     editTitle("x".repeat(201));
     pressSaveShortcut();
@@ -828,15 +859,86 @@ describe("ContentEditorCanvas : focus on invalid field", () => {
     await loadEditor();
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
 
-    await expectFocused(screen.getByRole("textbox", { name: "Content" }));
+    await expectFocused(document.querySelector('[data-field-target="body"]'));
   });
-//
+
   it("focuses custom sidebar field (Documentation / Section) on publish() validation error", async () => {
     api.getPost.mockResolvedValue(post({ type: "docs", title: "Doc", fields: {} }));
     await loadEditor();
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
 
     await expectFocused(document.getElementById("field-section"));
+  });
+
+  it("focuses Section rather than hidden invalid slug format when Publish is clicked", async () => {
+    api.getPost.mockResolvedValue(
+      post({ type: "docs", title: "Doc", slug: "Invalid Slug", fields: {} }),
+    );
+    await loadEditor();
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+
+    await expectFocused(document.getElementById("field-section"));
+  });
+
+  it("does not scroll or move focus on Draft Save with publish-only validation errors", async () => {
+    api.getPost.mockResolvedValue(
+      post({ type: "docs", title: "", content: { type: "doc" }, fields: {} }),
+    );
+    api.updatePost.mockResolvedValue(
+      post({ type: "docs", title: "", slug: "draft", content: { type: "doc" }, fields: {}, version: 4 }),
+    );
+
+    await loadEditor();
+    const slugInput = document.getElementById("slug") as HTMLInputElement;
+    fireEvent.change(slugInput, { target: { value: "draft" } });
+
+    const saveButton = screen.getByRole("button", { name: "Save draft" });
+    saveButton.focus();
+    focusSpy.mockClear();
+
+    fireEvent.click(saveButton);
+
+    await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(1));
+    expect(document.activeElement).toBe(saveButton);
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+    expect(focusSpy).not.toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it("does not scroll or move focus on a successful Save", async () => {
+    api.updatePost.mockResolvedValue(savedPost("Valid Title", 4));
+    await loadEditor();
+    editTitle("Valid Title");
+
+    const saveButton = screen.getByRole("button", { name: "Save draft" });
+    saveButton.focus();
+    focusSpy.mockClear();
+
+    fireEvent.click(saveButton);
+
+    await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(1));
+    expect(document.activeElement).toBe(saveButton);
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+    expect(focusSpy).not.toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it("re-runs scroll and focus on repeated validation failures", async () => {
+    api.getPost.mockResolvedValue(post({ type: "docs", title: "Doc", fields: {} }));
+    await loadEditor();
+
+    const publishButton = screen.getByRole("button", { name: "Publish" });
+    const sectionInput = document.getElementById("field-section");
+
+    fireEvent.click(publishButton);
+    await expectFocused(sectionInput);
+    expect(sectionInput!.scrollIntoView).toHaveBeenCalledTimes(1);
+
+    publishButton.focus();
+    focusSpy.mockClear();
+
+    fireEvent.click(publishButton);
+    await expectFocused(sectionInput);
+    expect(sectionInput!.scrollIntoView).toHaveBeenCalledTimes(2);
+    expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
   });
 
   it("focuses #slug when server returns SLUG_TAKEN", async () => {
@@ -848,17 +950,23 @@ describe("ContentEditorCanvas : focus on invalid field", () => {
     await expectFocused(document.getElementById("slug"));
   });
 
-  it("focuses invalid field when server returns NOT_PUBLISHABLE", async () => {
+  it("focuses missing required field on realistic server NOT_PUBLISHABLE response", async () => {
     const req = deferred<Post>();
     api.getPost.mockResolvedValue(post({ type: "docs", title: "Doc", fields: { section: "Intro" } }));
     api.publishPost.mockReturnValue(req.promise);
 
     await loadEditor();
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-    editTitle("");
-    await act(async () => req.reject(new ApiError("NOT_PUBLISHABLE", "Missing title", 422)));
 
-    await expectFocused(screen.getByRole("textbox", { name: "Title" }));
+    const sectionInput = document.getElementById("field-section") as HTMLInputElement;
+    fireEvent.change(sectionInput, { target: { value: "" } });
+
+    await act(async () =>
+      req.reject(new ApiError("NOT_PUBLISHABLE", "Add the Section field before publishing.", 422)),
+    );
+
+    expect(await screen.findByText("Add the Section field before publishing.")).toBeTruthy();
+    await expectFocused(sectionInput);
   });
 
   it.each([
@@ -872,10 +980,12 @@ describe("ContentEditorCanvas : focus on invalid field", () => {
 
     const anchor = screen.getByRole("button", { name: "More actions" });
     anchor.focus();
+    focusSpy.mockClear();
     pressSaveShortcut();
 
     await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(1));
     expect(document.activeElement).toBe(anchor);
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+    expect(focusSpy).not.toHaveBeenCalledWith({ preventScroll: true });
   });
 });

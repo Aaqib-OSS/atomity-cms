@@ -46,7 +46,7 @@ export function RichTextEditor({ value, onChange }: RichTextEditorProps) {
     immediatelyRender: false,
     onUpdate: ({ editor }) => onChange(editor.getJSON() as ContentDoc),
     editorProps: {
-      attributes: { class: "post-content", "aria-label": "Content", "aria-multiline": "true", role: "textbox" },
+      attributes: { class: "post-content", "aria-label": "Content", "aria-multiline": "true", role: "textbox","data-field-target": "body", },
     },
   });
 
