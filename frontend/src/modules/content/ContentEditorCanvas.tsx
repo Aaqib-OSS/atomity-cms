@@ -197,7 +197,7 @@ function ContentEditor({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [focusRequest, setFocusRequest] = useState<{ includePublishProblems: boolean } | null>(null);
   const handledFocusRef = useRef<{ includePublishProblems: boolean } | null>(null);
-
+  const [restoreCount, setRestoreCount] = useState(0);
 
   // The slug follows the title until someone edits it by hand.
   const slugFollows = useRef(slugFollowsTitle(initial));
@@ -226,6 +226,7 @@ function ContentEditor({
     if (post && recoveryDraft.baseVersion !== null) {
       setPost({ ...post, version: recoveryDraft.baseVersion });
     }
+    setRestoreCount((count) => count + 1);
     setRecoveryDraft(null);
   };
 
@@ -538,7 +539,12 @@ function ContentEditor({
               )}
             </div>
           </div>
-          <RichTextEditor value={form.content} onChange={onContentChange} />
+          <RichTextEditor
+            key={restoreCount}
+            value={form.content}
+            onChange={onContentChange}
+            focusEndOnMount={restoreCount > 0}
+          />
           {contentProblem && isDocEmpty(form.content) && (
             <p className="text-[11px] text-error-text" role="alert">
               Add some content to publish.
