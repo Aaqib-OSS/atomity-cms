@@ -311,3 +311,35 @@ export function describePublishProblems(problems: PublishProblem[]): string {
 export function fieldPublishProblem(problems: PublishProblem[], name: string): PublishProblem | undefined {
   return problems.find((problem) => typeof problem.target === "object" && problem.target.field === name);
 }
+export type InvalidTarget = "title" | "body" | "slug" | "excerpt" | { field: string };
+
+export function firstInvalidTarget({
+                                     errors,
+                                     problems = [],
+                                     slugError,
+                                     type,
+                                   }: {
+  errors: FormErrors;
+  problems?: PublishProblem[];
+  slugError?: string;
+  type?: ContentTypeDefinition;
+}): InvalidTarget | null {
+  if (errors.title || problems.some((problem) => problem.target === "title")) {
+    return "title";
+  }
+  if (problems.some((problem) => problem.target === "content")) {
+    return "body";
+  }
+  if (errors.slug || slugError) {
+    return "slug";
+  }
+  if (errors.excerpt) {
+    return "excerpt";
+  }
+  for (const field of type?.fields ?? []) {
+    if (errors.fields[field.name] || fieldPublishProblem(problems, field.name)) {
+      return { field: field.name };
+    }
+  }
+  return null;
+}

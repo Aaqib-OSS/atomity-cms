@@ -23,7 +23,7 @@ import {
   typeLabel,
   validateForm,
   withTitle,
-  type EditorForm,
+  type EditorForm, firstInvalidTarget,
 } from "./form";
 
 function filled(overrides: Partial<EditorForm> = {}): EditorForm {
@@ -309,3 +309,57 @@ describe("formAfterSave", () => {
     expect(formAfterSave({ ...sent, slug: "hello-world" }, sent, "hello").slug).toBe("hello-world");
   });
 });
+    describe("firstInvalidTarget test for ability of FirstInvalidTarget to keep the flow of errors", () => {
+      it("enforces priority order: title > body > slug > excerpt > type.fields definition order", () => {
+        const form = emptyForm("career");
+        form.title = "x".repeat(201);
+        form.slug = "Invalid Slug";
+        form.excerpt = "y".repeat(301);
+        form.fields = {applyUrl: "bad-url", department: "x".repeat(501)};
+
+        const errors = validateForm(form, CAREER);
+        const problems = publishProblems(form, CAREER);
+
+        expect(firstInvalidTarget({errors, problems, slugError: "Taken", type: CAREER})).toBe("title");
+
+        errors.title = undefined;
+        expect(firstInvalidTarget({errors, problems, slugError: "Taken", type: CAREER})).toBe("body");
+
+        const withoutBody = problems.filter((p) => p.target !== "content");
+        expect(firstInvalidTarget({errors, problems: withoutBody, type: CAREER})).toBe("slug");
+
+        errors.slug = undefined;
+        expect(firstInvalidTarget({errors, problems: withoutBody, type: CAREER})).toBe("excerpt");
+
+        errors.excerpt = undefined;
+        expect(firstInvalidTarget({errors, problems: withoutBody, type: CAREER})).toEqual({field: "department"});
+      });
+      it("gives slugError precedence over excerpt and custom fields, but not over title or body", () => {
+        const form = filled({type: "docs", excerpt: "y".repeat(301), fields: {}});
+        const errors = validateForm(form, DOCS);
+        const problems = publishProblems(form, DOCS);
+
+        expect(firstInvalidTarget({errors, problems, slugError: "Slug is taken", type: DOCS})).toBe("slug");
+        expect(
+          firstInvalidTarget({
+            errors: {...errors, title: "Too long"},
+            problems,
+            slugError: "Slug is taken",
+            type: DOCS
+          }),
+        ).toBe("title");
+      });
+
+      it("returns null when there are no focusable errors", () => {
+        expect(firstInvalidTarget({
+          errors: validateForm(completeCareer, CAREER),
+          problems: [],
+          type: CAREER
+        })).toBeNull();
+        expect(firstInvalidTarget({
+          errors: validateForm(filled({type: "docs"}), DOCS),
+          problems: [],
+          type: DOCS
+        })).toBeNull();
+      })
+    });
