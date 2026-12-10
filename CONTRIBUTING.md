@@ -37,16 +37,15 @@ Maintainers themselves work under [maintainer authority](#maintainer-authority).
 
 Before you propose work on an issue, you must:
 
-1. Search the [issues](https://github.com/atomityhq/atomity-cms/issues), open and closed, for the same or a
-   related problem.
-2. Read the entire discussion on the issue, including every maintainer comment. Maintainer comments can
+1. Read the entire discussion on the issue, including every maintainer comment. Maintainer comments can
    narrow, change or close the scope.
-3. Check whether the issue is assigned.
-4. Check the open pull requests linked to the issue.
-5. Check recently closed, merged or abandoned pull requests for an existing implementation or an ongoing
-   discussion.
-6. Check whether another contributor has already registered interest, submitted a proposal or received
-   approval.
+2. Check whether the issue is assigned, and whether another contributor has already submitted a proposal or
+   received approval.
+3. Check the pull requests linked to the issue.
+
+You don't need to search the whole repository. If you come across a related issue or pull request that
+matters for your proposal, mention it. Maintainers check for duplicate or overlapping work before they assign
+an issue.
 
 Rules that follow from these checks:
 
@@ -65,27 +64,36 @@ Rules that follow from these checks:
 ## 2. Registering interest and submitting a proposal
 
 A comment expressing interest is only a registration of interest. It is not an assignment and not
-permission to begin work. To be considered, you must post a structured proposal as a comment on the issue,
-using this template:
+permission to begin work. To be considered, you must post a structured proposal as a comment on the issue.
+Keep it concise and in your own words: a straightforward bug fix usually needs only a few sentences per
+section, while a larger or architectural change may need more detail.
+
+Every proposal must contain these three sections:
 
 ```markdown
-**Prior-work check:** I searched existing issues, read this issue's full discussion and checked open and
-recently closed pull requests. <Mention anything relevant you found, or "Nothing relevant found.">
+**Problem as I understand it:** <What is wrong or missing, and what needs to change.>
 
-**Problem as I understand it:** <In your own words, with evidence from the code where possible.>
+**Proposed approach:** <What you intend to do, and why you believe it addresses the problem.>
 
-**Proposed approach:** <What you will change and how.>
-
-**Files or components likely affected:** <Paths.>
-
-**Testing and verification plan:** <Tests you will add or update; the checks you will run (see section 6).>
-
-**Out of scope:** <What you will deliberately not change.>
-
-**Assumptions, dependencies or open questions:** <Or "None".>
+**Testing and verification plan:** <Briefly, how you would check that the change works.>
 
 I will not start implementing until a maintainer approves this proposal and assigns the issue to me.
 ```
+
+Add any of the following only when it is genuinely relevant:
+
+- **Related work:** issues or pull requests that overlap with or affect your proposal.
+- **Code locations:** files or components you have actually investigated. You don't need to identify exact
+  files or lines before approval and assignment.
+- **Technical considerations:** important design trade-offs, risks or edge cases.
+- **Out of scope:** anything you will deliberately leave unchanged, where that might otherwise be unclear.
+- **Assumptions, dependencies or open questions.**
+- **Detailed testing:** a fuller list of test cases, for changes whose verification is not straightforward.
+
+Maintainers judge a proposal by its substance, not by how many sections it fills or how many files it
+lists. A good proposal shows that you understand the problem, explains why your approach addresses it,
+names the important technical considerations you have identified, and says how you would verify the
+result. State only what you have checked, and be ready to explain anything you write.
 
 Rules for proposals:
 
