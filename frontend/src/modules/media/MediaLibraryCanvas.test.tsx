@@ -1,6 +1,6 @@
+// @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
-import { builtinEnvironments } from "vitest/runtime";
+import { afterEach, expect, it, vi } from "vitest";
 import type { Media } from "@/types/media";
 import { listMedia, uploadMedia } from "./api";
 import { MediaLibraryCanvas } from "./MediaLibraryCanvas";
@@ -10,14 +10,7 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => toast }));
 vi.mock("./api", () => ({ listMedia: vi.fn(), uploadMedia: vi.fn() }));
 
-let browser: Awaited<ReturnType<typeof builtinEnvironments.jsdom.setup>>;
-
-beforeAll(async () => {
-  browser = await builtinEnvironments.jsdom.setup(globalThis, {});
-});
-
 afterEach(cleanup);
-afterAll(() => browser?.teardown(globalThis));
 
 it("keeps Upload disabled until both dropped batches finish, including a failed upload", async () => {
   const firstUpload = Promise.withResolvers<Media>();
