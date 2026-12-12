@@ -64,7 +64,7 @@ export function writeRecoveryDraft(
   contentId: string | undefined,
   form: EditorForm,
   baseVersion: number | null,
-): void {
+): boolean {
   try {
     const draft: RecoveryDraft = {
       formatVersion: FORMAT_VERSION,
@@ -73,8 +73,10 @@ export function writeRecoveryDraft(
       form,
     };
     localStorage.setItem(keyFor(contentId), JSON.stringify(draft));
+    return true;
   } catch {
     // Storage can be disabled or full; editing continues normally.
+    return false;
   }
 }
 
