@@ -12,55 +12,82 @@ vi.mock("./api", () => ({ listMedia: vi.fn(), uploadMedia: vi.fn() }));
 
 afterEach(cleanup);
 
-it("keeps Upload disabled until both dropped batches finish, including a failed upload", async () => {
-  const firstUpload = Promise.withResolvers<Media>();
-  const secondUpload = Promise.withResolvers<Media>();
-  const firstFile = new File(["first"], "first.png", { type: "image/png" });
-  const secondFile = new File(["second"], "second.png", { type: "image/png" });
+function deferredUpload(filename: string) {
+  const file = new File([filename], filename, { type: "image/png" });
+  const { promise, resolve, reject } = Promise.withResolvers<Media>();
   const image: Media = {
-    id: "second",
-    url: "/media/second.png",
-    originalFilename: secondFile.name,
-    contentType: secondFile.type,
-    sizeBytes: secondFile.size,
+    id: filename,
+    url: `/media/${filename}`,
+    originalFilename: file.name,
+    contentType: file.type,
+    sizeBytes: file.size,
     width: 1,
     height: 1,
     altText: "",
     usageCount: 0,
     createdAt: "2026-12-10T00:00:00Z",
   };
+  return { file, promise, succeed: () => resolve(image), reject };
+}
+
+it("counts overlapping uploads through out-of-order completion and returns to zero", async () => {
+  const first = deferredUpload("first.png");
+  const queued = deferredUpload("queued.png");
+  const laterBatch = deferredUpload("later-batch.png");
+  const nextBatch = deferredUpload("next-batch.png");
 
   vi.mocked(listMedia).mockResolvedValue([]);
   vi.mocked(uploadMedia)
-    .mockReturnValueOnce(firstUpload.promise)
-    .mockReturnValueOnce(secondUpload.promise);
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(laterBatch.promise)
+    .mockReturnValueOnce(queued.promise)
+    .mockReturnValueOnce(nextBatch.promise);
 
   const { findByText, getByRole } = render(<MediaLibraryCanvas />);
   await findByText("No images yet");
   const uploadButton = getByRole("button", { name: "Upload" });
   const mediaHeading = getByRole("heading", { name: "Media" });
+  const dropFiles = (...files: File[]) => fireEvent.drop(mediaHeading, { dataTransfer: { files } });
+  const expectUploading = (count: number) => {
+    expect(getByRole("button", { name: `Uploading ${count}…` })).toBe(uploadButton);
+    expect(uploadButton).toHaveProperty("disabled", true);
+  };
 
-  fireEvent.drop(mediaHeading, { dataTransfer: { files: [firstFile] } });
-  fireEvent.drop(mediaHeading, { dataTransfer: { files: [secondFile] } });
+  dropFiles(first.file, queued.file);
+  expect(uploadMedia).toHaveBeenCalledExactlyOnceWith(first.file);
+  expectUploading(2);
 
-  expect(uploadMedia).toHaveBeenNthCalledWith(1, firstFile);
-  expect(uploadMedia).toHaveBeenNthCalledWith(2, secondFile);
-  expect(getByRole("button", { name: "Uploading 2…" })).toBe(uploadButton);
-  expect(uploadButton).toHaveProperty("disabled", true);
+  dropFiles(laterBatch.file);
+  expect(uploadMedia).toHaveBeenNthCalledWith(2, laterBatch.file);
+  expectUploading(3);
 
   await act(async () => {
-    firstUpload.reject(new Error("Could not upload first.png"));
+    laterBatch.succeed();
   });
+  expect(uploadMedia).toHaveBeenCalledTimes(2);
+  expectUploading(2);
 
+  await act(async () => {
+    first.reject(new Error("Could not upload first.png"));
+  });
   expect(toast.error).toHaveBeenCalledWith("Could not upload first.png");
-  expect(getByRole("button", { name: "Uploading 1…" })).toBe(uploadButton);
-  expect(uploadButton).toHaveProperty("disabled", true);
+  expect(uploadMedia).toHaveBeenNthCalledWith(3, queued.file);
+  expectUploading(1);
 
   await act(async () => {
-    secondUpload.resolve(image);
+    queued.succeed();
   });
+  expect(toast.success).toHaveBeenCalledTimes(2);
+  expect(getByRole("button", { name: "Upload" })).toBe(uploadButton);
+  expect(uploadButton).toHaveProperty("disabled", false);
 
-  expect(toast.success).toHaveBeenCalledWith("Uploaded 1 image.");
+  dropFiles(nextBatch.file);
+  expect(uploadMedia).toHaveBeenNthCalledWith(4, nextBatch.file);
+  expectUploading(1);
+
+  await act(async () => {
+    nextBatch.succeed();
+  });
   expect(getByRole("button", { name: "Upload" })).toBe(uploadButton);
   expect(uploadButton).toHaveProperty("disabled", false);
 });
