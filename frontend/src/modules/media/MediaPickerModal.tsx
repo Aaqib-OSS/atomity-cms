@@ -25,11 +25,7 @@ export interface MediaPickerModalProps {
  * Pick an image from the library or upload a new one. A fresh upload is selected
  * straight away, since that's almost always why it was uploaded.
  */
-export function MediaPickerModal({
-  title = "Choose an image",
-  onSelect,
-  onClose,
-}: MediaPickerModalProps) {
+export function MediaPickerModal({ title = "Choose an image", onSelect, onClose }: MediaPickerModalProps) {
   const toast = useToast();
 
   const pickerActive = useRef(false);
@@ -50,18 +46,12 @@ export function MediaPickerModal({
 
   const items = (media.data ?? []).filter((m) => {
     const needle = query.trim().toLowerCase();
-    return (
-      !needle ||
-      m.originalFilename.toLowerCase().includes(needle) ||
-      m.altText.toLowerCase().includes(needle)
-    );
+    return !needle || m.originalFilename.toLowerCase().includes(needle) || m.altText.toLowerCase().includes(needle);
   });
-
   const selected = media.data?.find((m) => m.id === selectedId) ?? null;
 
   const upload = async (file: File) => {
     setUploading(true);
-
     try {
       const created = await uploadMedia(file);
 
@@ -85,24 +75,13 @@ export function MediaPickerModal({
       maxWidth={760}
       footer={
         <>
-          <button
-            type="button"
-            className="btn btn-secondary mr-auto"
-            onClick={() => fileInput.current?.click()}
-            disabled={uploading}
-          >
+          <button type="button" className="btn btn-secondary mr-auto" onClick={() => fileInput.current?.click()} disabled={uploading}>
             {uploading ? <Spinner size={12} /> : <Upload size={13} aria-hidden />}
             Upload new
           </button>
-
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={onClose}
-          >
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
             Cancel
           </button>
-
           <button
             type="button"
             className="btn btn-primary"
@@ -131,20 +110,11 @@ export function MediaPickerModal({
       />
 
       <div className="mb-3">
-        <SearchInput
-          label="Search images"
-          placeholder="Search by file name or alt text"
-          value={query}
-          onChange={setQuery}
-        />
+        <SearchInput label="Search images" placeholder="Search by file name or alt text" value={query} onChange={setQuery} />
       </div>
 
       {media.error ? (
-        <ErrorState
-          title="Couldn't load the library"
-          error={media.error}
-          onRetry={media.reload}
-        />
+             <ErrorState title="Couldn't load the library" error={media.error} onRetry={media.reload} />
       ) : media.loading && !media.data ? (
         <div className="grid grid-cols-4 gap-2.5">
           {Array.from({ length: 8 }, (_, i) => (
@@ -194,11 +164,9 @@ export function MediaPickerModal({
                   alt={item.altText}
                   className="aspect-[4/3] w-full object-cover"
                 />
-
                 <span className="block truncate px-2 py-1 text-[11px] text-secondary">
                   {item.originalFilename}
                 </span>
-
                 {isSelected && (
                   <span className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-ink text-on-dark">
                     <Check size={12} />
