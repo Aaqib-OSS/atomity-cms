@@ -34,10 +34,9 @@ export function MediaLibraryCanvas() {
   );
   const open = media.data?.find((m) => m.id === openId) ?? null;
 
-  /** Uploads one at a time so a failure names the file it was about. */
   const uploadFiles = async (files: File[]) => {
     if (files.length === 0) return;
-    setUploading(files.length);
+    setUploading((pending) => pending + files.length);
     let done = 0;
     for (const file of files) {
       try {
@@ -46,7 +45,7 @@ export function MediaLibraryCanvas() {
       } catch (error) {
         toast.error((error as Error).message);
       }
-      setUploading((n) => n - 1);
+      setUploading((pending) => pending - 1);
     }
     if (done > 0) toast.success(`Uploaded ${pluralize(done, "image")}.`);
     media.reload();
