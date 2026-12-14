@@ -103,7 +103,7 @@ function Toolbar({ editor }: { editor: Editor }) {
     <div
       role="toolbar"
       aria-label="Formatting"
-      className="sticky top-0 z-10 flex flex-wrap items-center gap-0.5 rounded-t-lg border-b border-line bg-card px-2 py-1.5"
+      className="sticky top-[var(--editor-actionbar-h)] z-10 flex flex-wrap items-center gap-0.5 rounded-t-lg border-b border-line bg-card px-2 py-1.5"
     >
       <ToolButton icon={Pilcrow} label="Paragraph" active={state.paragraph} onClick={() => chain().setParagraph().run()} />
       <ToolButton icon={Heading2} label="Heading 2" active={state.h2} onClick={() => chain().toggleHeading({ level: 2 }).run()} />

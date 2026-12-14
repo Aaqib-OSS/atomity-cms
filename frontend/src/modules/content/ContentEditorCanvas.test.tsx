@@ -7,11 +7,11 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/types/api";
 import type { Post } from "@/types/post";
 import { ContentEditorCanvas } from "./ContentEditorCanvas";
-import { post, TYPES } from "./form.fixtures";
+import { paragraph, post, TYPES } from "./form.fixtures";
 import { readRecoveryDraft, writeRecoveryDraft } from "./recoveryDraft";
 
 // Mock only the boundaries: network, router, and UI components unrelated to saving.
@@ -979,10 +979,56 @@ describe("ContentEditorCanvas : Issue #47", () => {
     const classes = sidebar.className.split(" ");
     expect(classes).toContain("lg:self-start");
     expect(classes).toContain("lg:sticky");
-    expect(classes).toContain("lg:top-[calc(var(--page-pad)_+_53px)]");
-    expect(classes).toContain("lg:max-h-[calc(100dvh_-_var(--shell-topbar-h)_-_53px_-_var(--page-pad)_-_var(--page-pad))]");
+    expect(classes).toContain("lg:top-[calc(var(--page-pad)_+_var(--editor-actionbar-h))]");
+    expect(classes).toContain("lg:max-h-[calc(100dvh_-_var(--shell-topbar-h)_-_var(--editor-actionbar-h)_-_var(--page-pad)_-_var(--page-pad))]");
     expect(classes).toContain("lg:overflow-y-auto");
   expect(classes).toContain("lg:overscroll-contain");
+  });
+});
+
+describe("ContentEditorCanvas : Issue #66", () => {
+  let RichTextEditor: typeof import("./RichTextEditor").RichTextEditor;
+  let origClientRects: PropertyDescriptor | undefined;
+  let origBounding: PropertyDescriptor | undefined;
+
+  beforeAll(async () => {
+    ({ RichTextEditor } = await vi.importActual<typeof import("./RichTextEditor")>("./RichTextEditor"));
+    const zeroRect = {
+      top: 0,
+      bottom: 0,
+      left: 0,
+      right: 0,
+      width: 0,
+      height: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect;
+    origClientRects = Object.getOwnPropertyDescriptor(Range.prototype, "getClientRects");
+    origBounding = Object.getOwnPropertyDescriptor(Range.prototype, "getBoundingClientRect");
+    Object.defineProperty(Range.prototype, "getClientRects", {
+      configurable: true,
+      value: () => [zeroRect] as unknown as DOMRectList,
+    });
+    Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+      configurable: true,
+      value: () => zeroRect,
+    });
+  });
+
+  afterAll(() => {
+    if (origClientRects) Object.defineProperty(Range.prototype, "getClientRects", origClientRects);
+    else delete (Range.prototype as unknown as Record<string, unknown>).getClientRects;
+    if (origBounding) Object.defineProperty(Range.prototype, "getBoundingClientRect", origBounding);
+    else delete (Range.prototype as unknown as Record<string, unknown>).getBoundingClientRect;
+  });
+
+  it("sticks the real formatting toolbar below the action bar", async () => {
+    render(<RichTextEditor value={paragraph("A long draft")} onChange={() => {}} />);
+    const toolbar = await screen.findByRole("toolbar", { name: "Formatting" });
+    const classes = toolbar.className.split(" ");
+    expect(classes).toContain("top-[var(--editor-actionbar-h)]");
+    expect(classes).not.toContain("top-0");
   });
 });
 
