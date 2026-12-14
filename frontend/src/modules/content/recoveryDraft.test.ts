@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditorForm } from "./form";
 import {
   readRecoveryDraft,
@@ -33,6 +33,22 @@ describe("recoveryDraft", () => {
     expect(draft?.baseVersion).toBe(2);
     expect(draft?.form).toEqual(sampleForm);
     expect(typeof draft?.savedAt).toBe("number");
+  });
+
+  it("reports a successful write", () => {
+    expect(writeRecoveryDraft("p1", sampleForm, 2)).toBe(true);
+  });
+
+  it("reports a failed write when storage throws, without throwing", () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Quota exceeded", "QuotaExceededError");
+    });
+    try {
+      expect(writeRecoveryDraft("p1", sampleForm, 2)).toBe(false);
+    } finally {
+      setItem.mockRestore();
+    }
+    expect(readRecoveryDraft("p1")).toBeNull();
   });
 
   it("removes a recovery draft", () => {

@@ -214,9 +214,22 @@ function ContentEditor({
     readRecoveryDraft(recoveryId, form.type),
   );
 
+  // The form as it was when the editor opened. While a recovery draft is pending, only an edit made
+  // since then may replace the stored draft ("latest edits win"), never a mount or re-render.
+  const mountSnapshot = useRef(savedSnapshot);
+  // Whether the stored draft now holds this visit's edits instead of the pending draft. Set only after
+  // a successful write, so a failed write never lets Save delete the intact pending draft.
+  const draftSuperseded = useRef(false);
+
   useEffect(() => {
-    if (dirty && !recoveryDraft) {
+    if (!dirty) return;
+    if (!recoveryDraft) {
       writeRecoveryDraft(recoveryId, form, post?.version ?? null);
+      return;
+    }
+    if (snapshotOf(form) === mountSnapshot.current) return;
+    if (writeRecoveryDraft(recoveryId, form, post?.version ?? null)) {
+      draftSuperseded.current = true;
     }
   }, [recoveryId, dirty, form, post?.version, recoveryDraft]);
 
@@ -304,7 +317,7 @@ function ContentEditor({
       setShowErrors(false);
       setBanner(null);
       setSlugError(undefined);
-      if (!recoveryDraft) {
+      if (!recoveryDraft || draftSuperseded.current) {
         removeRecoveryDraft(recoveryId);
       }
       if (!options.quiet) toast.success(post ? "Changes saved." : "Draft created.");
@@ -497,7 +510,8 @@ function ContentEditor({
               {recoveryDraft.baseVersion !== (initial?.version ?? null)
                 ? "This recovery draft is based on an older server version. Restoring it may require resolving a version conflict. "
                 : "An unsaved recovery draft is available. "}
-              Saved locally {new Date(recoveryDraft.savedAt).toLocaleTimeString()}.
+              Saved locally {new Date(recoveryDraft.savedAt).toLocaleTimeString()}. Editing now will replace this
+              recovery draft.
             </p>
             <button type="button" className="btn btn-secondary btn-sm" onClick={discardRecoveryDraft}>
               Discard

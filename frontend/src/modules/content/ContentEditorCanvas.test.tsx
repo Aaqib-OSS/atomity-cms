@@ -102,6 +102,34 @@ function pressSaveShortcut() {
   fireEvent.keyDown(window, { key: "s", ctrlKey: true });
 }
 
+function storePendingDraft(key = "p1", title = "Unresolved Important Draft") {
+  localStorage.setItem(
+    `atomity:content-recovery:${key}`,
+    JSON.stringify({
+      formatVersion: 1,
+      savedAt: Date.now() - 60_000,
+      baseVersion: key === "new" ? null : post().version,
+      form: {
+        type: "news",
+        title,
+        slug: title.toLowerCase().replaceAll(" ", "-"),
+        excerpt: "",
+        content: { type: "doc", content: [{ type: "paragraph" }] },
+        fields: {},
+      },
+    }),
+  );
+}
+
+function storedDraft(key: string) {
+  const raw = localStorage.getItem(`atomity:content-recovery:${key}`);
+  return raw ? JSON.parse(raw) : null;
+}
+
+function titleValue() {
+  return (screen.getByRole("textbox", { name: "Title" }) as HTMLTextAreaElement).value;
+}
+
 function savedPost(title: string, version = 4): Post {
   return post({
     title,
@@ -609,45 +637,176 @@ describe("ContentEdiorCanvas : Issue #4", () => {
     });
   });
 
-  it("preserves unresolved recovery drafts when editing or saving unrelated changes", async () => {
-    localStorage.setItem(
-      "atomity:content-recovery:p1",
-      JSON.stringify({
-        formatVersion: 1,
-        savedAt: Date.now(),
-        baseVersion: post().version,
-        form: {
-          type: "news",
-          title: "Unresolved Important Draft",
-          slug: "unresolved-important-draft",
-          excerpt: "",
-          content: { type: "doc", content: [{ type: "paragraph" }] },
-          fields: {},
-        },
-      }),
-    );
-
-    api.updatePost.mockResolvedValue(savedPost("First"));
+  it("replaces the pending recovery draft with edits made while its banner is visible", async () => {
+    storePendingDraft();
 
     await loadEditor();
-
     expect(await screen.findByText(/An unsaved recovery draft is available/)).toBeTruthy();
+    expect(screen.getByText(/Editing now will replace this recovery draft/)).toBeTruthy();
 
     editTitle("First");
 
-    const stored = JSON.parse(localStorage.getItem("atomity:content-recovery:p1")!);
-    expect(stored.form.title).toBe("Unresolved Important Draft");
+    await waitFor(() => {
+      expect(storedDraft("p1")?.form.title).toBe("First");
+    });
+    // The pending draft stays restorable for this visit.
+    expect(screen.getByText(/An unsaved recovery draft is available/)).toBeTruthy();
+  });
+
+  it("offers the latest edits after the editor is left and reopened (browser Back/Forward)", async () => {
+    storePendingDraft();
+
+    await loadEditor();
+    await screen.findByText(/An unsaved recovery draft is available/);
+    editTitle("First");
+    await waitFor(() => expect(storedDraft("p1")?.form.title).toBe("First"));
+
+    // Back unmounts the editor; Forward mounts a fresh one.
+    cleanup();
+    await loadEditor();
+
+    expect(await screen.findByText(/An unsaved recovery draft is available/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Restore draft" }));
+    expect(titleValue()).toBe("First");
+  });
+
+  it("does not touch the pending recovery draft on mount or re-render without edits", async () => {
+    storePendingDraft();
+    const before = localStorage.getItem("atomity:content-recovery:p1");
+
+    const { rerender } = render(<ContentEditorCanvas contentId="p1" />);
+    await screen.findByText(/An unsaved recovery draft is available/);
+    rerender(<ContentEditorCanvas contentId="p1" />);
+
+    expect(localStorage.getItem("atomity:content-recovery:p1")).toBe(before);
+  });
+
+  it("keeps the pending recovery draft when Save or Publish is used without edits", async () => {
+    storePendingDraft();
+    api.publishPost.mockResolvedValue(post({ status: "PUBLISHED" }));
+
+    await loadEditor();
+    await screen.findByText(/An unsaved recovery draft is available/);
+
+    pressSaveShortcut();
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
+
+    await waitFor(() => expect(api.publishPost).toHaveBeenCalledTimes(1));
+    expect(api.updatePost).not.toHaveBeenCalled();
+    expect(storedDraft("p1")?.form.title).toBe("Unresolved Important Draft");
+    expect(screen.getByText(/An unsaved recovery draft is available/)).toBeTruthy();
+  });
+
+  it("removes the replaced recovery draft after a successful save", async () => {
+    storePendingDraft();
+    api.updatePost.mockResolvedValue(savedPost("First"));
+
+    await loadEditor();
+    await screen.findByText(/An unsaved recovery draft is available/);
+    editTitle("First");
+    await waitFor(() => expect(storedDraft("p1")?.form.title).toBe("First"));
 
     pressSaveShortcut();
 
+    await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(1));
     await waitFor(() => {
-      expect(api.updatePost).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem("atomity:content-recovery:p1")).toBeNull();
+    });
+  });
+
+  it("restores and re-persists the pending draft when Restore is clicked after editing", async () => {
+    storePendingDraft();
+
+    await loadEditor();
+    await screen.findByText(/An unsaved recovery draft is available/);
+    editTitle("First");
+    await waitFor(() => expect(storedDraft("p1")?.form.title).toBe("First"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Restore draft" }));
+
+    expect(titleValue()).toBe("Unresolved Important Draft");
+    await waitFor(() => {
+      expect(storedDraft("p1")?.form.title).toBe("Unresolved Important Draft");
+    });
+  });
+
+  it("keeps persisting current edits after Discard is clicked post-edit", async () => {
+    storePendingDraft();
+
+    await loadEditor();
+    await screen.findByText(/An unsaved recovery draft is available/);
+    editTitle("First");
+    await waitFor(() => expect(storedDraft("p1")?.form.title).toBe("First"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+
+    expect(screen.queryByText(/An unsaved recovery draft is available/)).toBeNull();
+    await waitFor(() => expect(storedDraft("p1")?.form.title).toBe("First"));
+
+    editTitle("Second");
+    await waitFor(() => expect(storedDraft("p1")?.form.title).toBe("Second"));
+  });
+
+  it("keeps the pending draft when the first replacing write fails, even after a later save", async () => {
+    storePendingDraft();
+    api.updatePost.mockResolvedValue(savedPost("First"));
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Quota exceeded", "QuotaExceededError");
     });
 
-    expect(localStorage.getItem("atomity:content-recovery:p1")).not.toBeNull();
-    const storedAfterSave = JSON.parse(localStorage.getItem("atomity:content-recovery:p1")!);
-    expect(storedAfterSave.form.title).toBe("Unresolved Important Draft");
-    expect(screen.getByText(/An unsaved recovery draft is available/)).toBeTruthy();
+    try {
+      await loadEditor();
+      await screen.findByText(/An unsaved recovery draft is available/);
+      editTitle("First");
+
+      expect(titleValue()).toBe("First");
+      expect(storedDraft("p1")?.form.title).toBe("Unresolved Important Draft");
+
+      pressSaveShortcut();
+      await waitFor(() => expect(api.updatePost).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(screen.queryByText("Unsaved changes")).toBeNull());
+    } finally {
+      setItem.mockRestore();
+    }
+
+    expect(storedDraft("p1")?.form.title).toBe("Unresolved Important Draft");
+  });
+
+  it("keeps edits typed during an in-flight save in the recovery draft", async () => {
+    storePendingDraft();
+    const request = deferred<Post>();
+    api.updatePost.mockReturnValueOnce(request.promise);
+
+    await loadEditor();
+    await screen.findByText(/An unsaved recovery draft is available/);
+    editTitle("First");
+    await waitFor(() => expect(storedDraft("p1")?.form.title).toBe("First"));
+
+    pressSaveShortcut();
+    expect(api.updatePost).toHaveBeenCalledTimes(1);
+    editTitle("Second");
+
+    await act(async () => {
+      request.resolve(savedPost("First"));
+    });
+
+    await waitFor(() => expect(storedDraft("p1")?.form.title).toBe("Second"));
+  });
+
+  it("replaces and re-offers the pending draft in the /content/new flow", async () => {
+    storePendingDraft("new");
+
+    render(<ContentEditorCanvas initialType="news" />);
+    await screen.findByText(/An unsaved recovery draft is available/);
+    editTitle("Fresh new title");
+    await waitFor(() => expect(storedDraft("new")?.form.title).toBe("Fresh new title"));
+
+    cleanup();
+    render(<ContentEditorCanvas initialType="news" />);
+
+    expect(await screen.findByText(/An unsaved recovery draft is available/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Restore draft" }));
+    expect(titleValue()).toBe("Fresh new title");
   });
 
   it("retains recovery draft if save fails, and cleans it up after successful save", async () => {
