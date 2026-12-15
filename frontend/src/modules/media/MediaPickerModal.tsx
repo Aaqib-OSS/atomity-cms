@@ -1,4 +1,3 @@
-
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- library images are user uploads (data/remote URLs) */
@@ -114,7 +113,7 @@ export function MediaPickerModal({ title = "Choose an image", onSelect, onClose 
       </div>
 
       {media.error ? (
-             <ErrorState title="Couldn't load the library" error={media.error} onRetry={media.reload} />
+        <ErrorState title="Couldn't load the library" error={media.error} onRetry={media.reload} />
       ) : media.loading && !media.data ? (
         <div className="grid grid-cols-4 gap-2.5">
           {Array.from({ length: 8 }, (_, i) => (
@@ -125,21 +124,12 @@ export function MediaPickerModal({ title = "Choose an image", onSelect, onClose 
         <EmptyState
           icon={ImageOff}
           title={query ? "No images match" : "The library is empty"}
-          description={
-            query
-              ? "Try another search."
-              : "Upload an image to get started."
-          }
+          description={query ? "Try another search." : "Upload an image to get started."}
         />
       ) : (
-        <div
-          role="listbox"
-          aria-label="Images"
-          className="grid grid-cols-4 gap-2.5"
-        >
+        <div role="listbox" aria-label="Images" className="grid grid-cols-4 gap-2.5">
           {items.map((item) => {
             const isSelected = item.id === selectedId;
-
             return (
               <button
                 key={item.id}
@@ -154,19 +144,11 @@ export function MediaPickerModal({ title = "Choose an image", onSelect, onClose 
                 title={item.originalFilename}
                 className={cn(
                   "group relative cursor-pointer overflow-hidden rounded-md border-[1.5px] bg-subtle text-left transition-shadow",
-                  isSelected
-                    ? "border-ink shadow-[var(--focus-ring)]"
-                    : "border-line hover:border-line-strong",
+                  isSelected ? "border-ink shadow-[var(--focus-ring)]" : "border-line hover:border-line-strong",
                 )}
               >
-                <img
-                  src={item.url}
-                  alt={item.altText}
-                  className="aspect-[4/3] w-full object-cover"
-                />
-                <span className="block truncate px-2 py-1 text-[11px] text-secondary">
-                  {item.originalFilename}
-                </span>
+                <img src={item.url} alt={item.altText} className="aspect-[4/3] w-full object-cover" />
+                <span className="block truncate px-2 py-1 text-[11px] text-secondary">{item.originalFilename}</span>
                 {isSelected && (
                   <span className="absolute top-1.5 right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-ink text-on-dark">
                     <Check size={12} />
