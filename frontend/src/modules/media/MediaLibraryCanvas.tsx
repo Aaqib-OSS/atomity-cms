@@ -159,11 +159,13 @@ export function MediaLibraryCanvas() {
 }
 
 function MediaDetailDialog({ media, onClose, onChanged }: { media: Media; onClose: () => void; onChanged: () => void }) {
+  const maxAltTextLength = 300;
   const toast = useToast();
   const [alt, setAlt] = useState(media.altText);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const inUse = media.usageCount > 0;
+  const altTextTooLong = alt.length > maxAltTextLength;
 
   const saveAlt = async () => {
     setSaving(true);
@@ -206,7 +208,12 @@ function MediaDetailDialog({ media, onClose, onChanged }: { media: Media; onClos
           <button type="button" className="btn btn-secondary" onClick={onClose}>
             Close
           </button>
-          <button type="button" className="btn btn-primary" onClick={() => void saveAlt()} disabled={saving || alt === media.altText}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => void saveAlt()}
+            disabled={saving || alt === media.altText || altTextTooLong}
+          >
             {saving && <Spinner size={12} />}
             Save
           </button>
@@ -231,10 +238,18 @@ function MediaDetailDialog({ media, onClose, onChanged }: { media: Media; onClos
           <Field
             label="Alt text"
             htmlFor="media-alt"
-            count={{ current: alt.length, max: 300 }}
+            count={{ current: alt.length, max: maxAltTextLength }}
             hint="Describes the image for screen readers and search engines."
+            error={altTextTooLong ? `Alt text must be at most ${maxAltTextLength} characters.` : undefined}
           >
-            <textarea id="media-alt" rows={3} className="input" value={alt} onChange={(e) => setAlt(e.target.value)} />
+            <textarea
+              id="media-alt"
+              rows={3}
+              className="input"
+              value={alt}
+              onChange={(e) => setAlt(e.target.value)}
+              aria-invalid={altTextTooLong}
+            />
           </Field>
           {inUse && <p className="text-[11.5px] text-muted">This image can’t be deleted while it’s in use.</p>}
         </div>
