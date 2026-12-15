@@ -75,6 +75,7 @@
   --shell-topbar-h: 50px;
   --page-pad: 24px;
   --editor-sidebar-w: 340px;
+  --editor-actionbar-h: 53px;
 }
 
 /* Feedback colors, radius and shadow scales live in @theme (not :root) because Tailwind owns these

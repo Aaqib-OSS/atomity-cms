@@ -566,7 +566,7 @@ function ContentEditor({
           )}
         </div>
 
-        <aside aria-label="Content settings" className="min-w-0 lg:self-start lg:sticky lg:top-[calc(var(--page-pad)_+_53px)] lg:max-h-[calc(100dvh_-_var(--shell-topbar-h)_-_53px_-_var(--page-pad)_-_var(--page-pad))] lg:overflow-y-auto lg:overscroll-contain">
+        <aside aria-label="Content settings" className="min-w-0 lg:self-start lg:sticky lg:top-[calc(var(--page-pad)_+_var(--editor-actionbar-h))] lg:max-h-[calc(100dvh_-_var(--shell-topbar-h)_-_var(--editor-actionbar-h)_-_var(--page-pad)_-_var(--page-pad))] lg:overflow-y-auto lg:overscroll-contain">
           <EditorSidebar
             form={form}
             type={type}
@@ -678,7 +678,7 @@ function StatusBanner({ banner, onReload, onDismiss }: { banner: Banner; onReloa
 function EditorSkeleton() {
   return (
     <div className="flex flex-col" aria-busy="true" aria-label="Loading content">
-      <div className="h-[53px] border-b border-line" />
+      <div className="h-[var(--editor-actionbar-h)] border-b border-line" />
       <div className="mx-auto grid w-full max-w-[1280px] grid-cols-1 gap-5 p-[var(--page-pad)] lg:grid-cols-[minmax(0,1fr)_var(--editor-sidebar-w)]">
         <div className="flex flex-col gap-4">
           <div className="skeleton h-9 w-2/3" />
