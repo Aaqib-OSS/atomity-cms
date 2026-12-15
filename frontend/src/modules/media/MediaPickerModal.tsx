@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- library images are user uploads (data/remote URLs) */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ImageOff, Upload } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
@@ -26,6 +26,17 @@ export interface MediaPickerModalProps {
  */
 export function MediaPickerModal({ title = "Choose an image", onSelect, onClose }: MediaPickerModalProps) {
   const toast = useToast();
+
+  const pickerActive = useRef(false);
+
+  useEffect(() => {
+    pickerActive.current = true;
+
+    return () => {
+      pickerActive.current = false;
+    };
+  }, []);
+
   const media = useAsync(listMedia, []);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -42,10 +53,15 @@ export function MediaPickerModal({ title = "Choose an image", onSelect, onClose 
     setUploading(true);
     try {
       const created = await uploadMedia(file);
+
+      if (!pickerActive.current) return;
+
       toast.success(`Uploaded ${created.originalFilename}.`);
       onSelect(created);
       onClose();
     } catch (error) {
+      if (!pickerActive.current) return;
+
       toast.error((error as Error).message);
       setUploading(false);
     }
