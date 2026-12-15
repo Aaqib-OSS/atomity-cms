@@ -89,7 +89,8 @@ export function ContentListCanvas() {
   const onSortChange = (key: string) => {
     setSort((current) => ({
       key,
-      direction: current.key === key && current.direction === "desc" ? "asc" : key === "title" ? "asc" : "desc",
+      direction:
+        current.key === key ? (current.direction === "asc" ? "desc" : "asc") : key === "title" ? "asc" : "desc",
     }));
     setPage(0);
   };
