@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { FileText, Plus, SearchX } from "lucide-react";
-import { DataTable, type DataTableColumn, type DataTableSort } from "@/components/ui/DataTable";
+import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Modal } from "@/components/ui/Modal";
@@ -14,45 +14,127 @@ import { Select } from "@/components/ui/Select";
 import { PostStatusChip } from "@/components/ui/StatusChip";
 import { TypeChip } from "@/components/ui/TypeChip";
 import { useAsync } from "@/hooks/useAsync";
-import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { formatDateTime, timeAgo } from "@/lib/format";
-import { POST_STATUSES, type ContentTypeDefinition, type PostSortKey, type PostStatus, type PostSummary } from "@/types/post";
+import { POST_STATUSES, type ContentTypeDefinition, type PostStatus, type PostSummary } from "@/types/post";
 import { getContentTypes, listPosts } from "./api";
 import { describeDestination, typeLabel } from "./form";
+import { buildListHref, editorHref, isListSortKey, parseListQuery, type ListQuery } from "./listParams";
 
 const PAGE_SIZE = 10;
+/** How long typing in the search box waits before it is written to the URL (and the list reloads). */
+const SEARCH_DEBOUNCE_MS = 250;
 
 const STATUS_LABELS: Record<PostStatus, string> = { DRAFT: "Drafts", PUBLISHED: "Published", ARCHIVED: "Archived" };
 
 export function ContentListCanvas() {
   const router = useRouter();
+  const searchParams = useSearchParams();
 
-  const [type, setType] = useState("");
-  const [status, setStatus] = useState<PostStatus | "">("");
-  const [query, setQuery] = useState("");
-  const [sort, setSort] = useState<DataTableSort>({ key: "updatedAt", direction: "desc" });
-  const [page, setPage] = useState(0);
+  // The URL is the single source of truth for type, status, search, sort and page. Reloading, sharing the link
+  // and coming back from the editor all work because there is no second copy of this state to fall out of sync.
+  const urlQuery = parseListQuery(searchParams);
+  const urlHref = buildListHref(urlQuery);
+
+  // What the search box shows. It runs ahead of the URL while the user types and is written to the URL after a pause.
+  const [draft, setDraft] = useState(urlQuery.q);
   const [choosingType, setChoosingType] = useState(false);
-  const debouncedQuery = useDebouncedValue(query);
+
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef({ urlQuery, urlHref });
+  useEffect(() => {
+    latest.current = { urlQuery, urlHref };
+  });
+
+  const cancelTimer = useCallback(() => {
+    if (timer.current !== null) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+  }, []);
+
+  // A navigation this screen started and has not yet seen arrive in the URL, to tell it apart from Back, Forward or a link.
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const [syncedHref, setSyncedHref] = useState(urlHref);
+  const [externalNavigations, setExternalNavigations] = useState(0);
+  if (urlHref !== syncedHref) {
+    // React's "adjust state when something changes" pattern, as in useAsync: set during render, guarded by the comparison.
+    setSyncedHref(urlHref);
+    setPendingHref(null);
+    if (pendingHref !== urlHref) {
+      // The URL moved without us (Back, Forward, a link): the search box follows it, and whatever it was about to write is stale.
+      setDraft(urlQuery.q);
+      setExternalNavigations((count) => count + 1);
+    }
+  }
+  useEffect(() => {
+    cancelTimer();
+  }, [externalNavigations, cancelTimer]);
+  useEffect(() => cancelTimer, [cancelTimer]);
+
+  const go = useCallback(
+    (next: ListQuery, mode: "push" | "replace") => {
+      cancelTimer();
+      const href = buildListHref(next);
+      if (href === latest.current.urlHref) return;
+      setPendingHref(href);
+      if (mode === "push") router.push(href);
+      else router.replace(href);
+    },
+    [router, cancelTimer],
+  );
+
+  /** The current list state with the given changes. A change always starts again at the first page; text typed but not yet in the URL is kept. */
+  const nextQuery = (changes: Partial<ListQuery>): ListQuery => ({ ...urlQuery, q: draft, page: 0, ...changes });
+
+  const onSearchChange = (value: string) => {
+    setDraft(value);
+    cancelTimer();
+    // Debounced search edits the current history entry instead of adding one per pause.
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      go({ ...latest.current.urlQuery, q: value, page: 0 }, "replace");
+    }, SEARCH_DEBOUNCE_MS);
+  };
+
+  const onClearFilters = () => {
+    cancelTimer();
+    setDraft("");
+    go({ ...urlQuery, type: "", status: "", q: "", page: 0 }, "push");
+  };
 
   const types = useAsync(getContentTypes, []);
   const posts = useAsync(
     () =>
       listPosts({
-        type: type || undefined,
-        status: status || undefined,
-        q: debouncedQuery,
-        sort: sort.key as PostSortKey,
-        direction: sort.direction,
-        page,
+        type: urlQuery.type || undefined,
+        status: urlQuery.status || undefined,
+        q: urlQuery.q,
+        sort: urlQuery.sort.key,
+        direction: urlQuery.sort.direction,
+        page: urlQuery.page,
         size: PAGE_SIZE,
       }),
-    [type, status, debouncedQuery, sort, page],
+    [urlQuery.type, urlQuery.status, urlQuery.q, urlQuery.sort.key, urlQuery.sort.direction, urlQuery.page],
   );
 
-  const hasFilters = Boolean(type || status || query);
+  // A page past the end (an old link, or items deleted since) is corrected to the last page instead of showing an empty list.
+  // Only judged once the result is for the current URL: while a request is running, `posts.data` still belongs to the previous one.
+  const lastPage = posts.data ? Math.max(posts.data.meta.totalPages - 1, 0) : 0;
+  const pageOutOfRange = Boolean(posts.data) && !posts.loading && urlQuery.page > lastPage;
+  useEffect(() => {
+    if (pageOutOfRange) go({ ...latest.current.urlQuery, page: lastPage }, "replace");
+  }, [pageOutOfRange, lastPage, go]);
+
+  const hasFilters = Boolean(urlQuery.type || urlQuery.status || draft);
   const rows = posts.data?.items ?? [];
-  const isFirstLoad = posts.loading && !posts.data;
+  const isFirstLoad = (posts.loading && !posts.data) || pageOutOfRange;
+  // Where the editor's "Content" link leads back to: this view, including search text that has not reached the URL yet.
+  const returnHref = buildListHref({ ...urlQuery, q: draft });
+  const typeOptions = (types.data ?? []).map((t) => ({ value: t.key, label: t.displayName }));
+  if (urlQuery.type && types.data && !typeOptions.some((o) => o.value === urlQuery.type)) {
+    // A link can carry a type that does not exist (any more); show it as what is being filtered rather than as "All types".
+    typeOptions.push({ value: urlQuery.type, label: urlQuery.type });
+  }
 
   const columns: DataTableColumn<PostSummary>[] = [
     {
@@ -87,12 +169,9 @@ export function ContentListCanvas() {
   ];
 
   const onSortChange = (key: string) => {
-    setSort((current) => ({
-      key,
-      direction:
-        current.key === key ? (current.direction === "asc" ? "desc" : "asc") : key === "title" ? "asc" : "desc",
-    }));
-    setPage(0);
+    if (!isListSortKey(key)) return;
+    const current = urlQuery.sort;
+    go(nextQuery({ sort: { key, direction: current.key === key ? (current.direction === "asc" ? "desc" : "asc") : key === "title" ? "asc" : "desc" } }), "push");
   };
 
   const newContentButton = (small = false) => (
@@ -112,30 +191,21 @@ export function ContentListCanvas() {
             <SearchInput
               label="Search content"
               placeholder="Search title, slug or content"
-              value={query}
-              onChange={(value) => {
-                setQuery(value);
-                setPage(0);
-              }}
+              value={draft}
+              onChange={onSearchChange}
             />
           </div>
           <Select
             aria-label="Filter by type"
-            value={type}
-            onChange={(e) => {
-              setType(e.target.value);
-              setPage(0);
-            }}
+            value={urlQuery.type}
+            onChange={(e) => go(nextQuery({ type: e.target.value }), "push")}
             className="w-[170px]"
-            options={[{ value: "", label: "All types" }, ...(types.data ?? []).map((t) => ({ value: t.key, label: t.displayName }))]}
+            options={[{ value: "", label: "All types" }, ...typeOptions]}
           />
           <Select
             aria-label="Filter by status"
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value as PostStatus | "");
-              setPage(0);
-            }}
+            value={urlQuery.status}
+            onChange={(e) => go(nextQuery({ status: e.target.value as PostStatus | "" }), "push")}
             className="w-[150px]"
             options={[{ value: "", label: "All statuses" }, ...POST_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))]}
           />
@@ -143,12 +213,7 @@ export function ContentListCanvas() {
             <button
               type="button"
               className="btn btn-ghost btn-sm"
-              onClick={() => {
-                setQuery("");
-                setType("");
-                setStatus("");
-                setPage(0);
-              }}
+              onClick={onClearFilters}
             >
               Clear filters
             </button>
@@ -179,8 +244,8 @@ export function ContentListCanvas() {
               columns={columns}
               rows={rows}
               rowKey={(item) => item.id}
-              onRowClick={(item) => router.push(`/content/${item.id}`)}
-              sort={sort}
+              onRowClick={(item) => router.push(editorHref(item.id, returnHref))}
+              sort={urlQuery.sort}
               onSortChange={onSortChange}
               loading={isFirstLoad}
             />
@@ -189,7 +254,7 @@ export function ContentListCanvas() {
 
         {posts.data && posts.data.meta.totalElements > 0 && (
           <div className="border-t border-line px-3.5 py-2">
-            <Pagination meta={posts.data.meta} onPageChange={setPage} noun="items" />
+            <Pagination meta={posts.data.meta} onPageChange={(page) => go(nextQuery({ page }), "push")} noun="items" />
           </div>
         )}
       </div>
