@@ -40,6 +40,7 @@ import {
   type EditorForm,
   type FormFieldValue, InvalidTarget, firstInvalidTarget, FormErrors,
 } from "./form";
+import { LIST_PATH } from "./listParams";
 import { RichTextEditor } from "./RichTextEditor";
 import {
   readRecoveryDraft,
@@ -53,6 +54,11 @@ export interface ContentEditorCanvasProps {
   contentId?: string;
   /** The type chosen on the list screen (`?type=`), for a new item. Unknown or missing falls back to the first type. */
   initialType?: string;
+  /**
+   * The list view the user opened this item from (a sanitised `/content?...` URL). "Content", the redirect after a
+   * delete and the not-found link lead back to it. Missing means the plain list.
+   */
+  listHref?: string;
 }
 const EMPTY_ERRORS: FormErrors = { fields: {} };
 function PostActionsMenu({
@@ -103,7 +109,7 @@ function PostActionsMenu({
 }
 
 /** Route entry: loads the content types and the item (or starts a blank one), then hands over to the editor. */
-export function ContentEditorCanvas({ contentId, initialType }: ContentEditorCanvasProps) {
+export function ContentEditorCanvas({ contentId, initialType, listHref = LIST_PATH }: ContentEditorCanvasProps) {
   const types = useAsync(getContentTypes, []);
   const post = useAsync(() => (contentId ? getPost(contentId) : Promise.resolve(null)), [contentId]);
 
@@ -118,7 +124,7 @@ export function ContentEditorCanvas({ contentId, initialType }: ContentEditorCan
             title="Content not found"
             description="It may have been removed, or the link is wrong."
             action={
-              <Link href="/content" className="btn btn-primary btn-sm">
+              <Link href={listHref} className="btn btn-primary btn-sm">
                 Back to content
               </Link>
             }
@@ -155,6 +161,7 @@ export function ContentEditorCanvas({ contentId, initialType }: ContentEditorCan
       initial={post.data}
       types={types.data}
       startTypeKey={startTypeKey}
+      listHref={listHref}
       onReload={post.reload}
     />
   );
@@ -172,12 +179,14 @@ function ContentEditor({
   initial,
   types,
   startTypeKey,
+  listHref,
   onReload,
 }: {
   contentId?: string;
   initial: Post | null;
   types: ContentTypeDefinition[];
   startTypeKey: string;
+  listHref: string;
   onReload: () => void;
 }) {
   const router = useRouter();
@@ -392,7 +401,7 @@ function ContentEditor({
       await deletePost(post.id);
       removeRecoveryDraft(post.id);
       toast.success("Deleted.");
-      router.replace("/content");
+      router.replace(listHref);
     } catch (error) {
       toast.error(describeError(error, type).message);
       throw error;
@@ -424,7 +433,7 @@ function ContentEditor({
     <div className="flex flex-col">
       {/* Action bar */}
       <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-line bg-page/95 px-[var(--page-pad)] py-2.5 backdrop-blur">
-        <GuardedLink href="/content" className="flex items-center gap-1.5 text-[12px] font-semibold text-secondary hover:text-ink">
+        <GuardedLink href={listHref} className="flex items-center gap-1.5 text-[12px] font-semibold text-secondary hover:text-ink">
           <ArrowLeft size={14} aria-hidden /> Content
         </GuardedLink>
         <span aria-hidden className="h-4 w-px bg-line" />

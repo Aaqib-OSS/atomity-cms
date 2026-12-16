@@ -36,7 +36,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/components/shell/NavigationGuard", () => ({
   useBlockNavigation: () => {},
-  GuardedLink: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  GuardedLink: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 vi.mock("@/hooks/useUnsavedChangesWarning", () => ({
   useUnsavedChangesWarning: () => {},
@@ -1188,5 +1188,62 @@ describe("ContentEditorCanvas : focus on invalid field", () => {
     expect(document.activeElement).toBe(anchor);
     expect(scrollIntoViewMock).not.toHaveBeenCalled();
     expect(focusSpy).not.toHaveBeenCalledWith({ preventScroll: true });
+  });
+});
+
+describe("ContentEditorCanvas : returning to the list", () => {
+  const LIST_VIEW = "/content?type=news&status=DRAFT&q=audit&page=2";
+
+  it("the Content link leads back to the list view the item was opened from", async () => {
+    api.getPost.mockResolvedValue(post());
+    render(<ContentEditorCanvas contentId="p1" listHref={LIST_VIEW} />);
+
+    const link = await screen.findByRole("link", { name: "Content" });
+    expect(link.getAttribute("href")).toBe(LIST_VIEW);
+  });
+
+  it("the Content link is plain /content when the item was opened without a list view", async () => {
+    api.getPost.mockResolvedValue(post());
+    render(<ContentEditorCanvas contentId="p1" />);
+
+    const link = await screen.findByRole("link", { name: "Content" });
+    expect(link.getAttribute("href")).toBe("/content");
+  });
+
+  it("a new item's Content link stays plain /content", async () => {
+    render(<ContentEditorCanvas initialType="news" />);
+
+    const link = await screen.findByRole("link", { name: "Content" });
+    expect(link.getAttribute("href")).toBe("/content");
+  });
+
+  it("after deleting, goes back to the list view the item was opened from", async () => {
+    api.getPost.mockResolvedValue(post({ status: "DRAFT" }));
+    api.deletePost.mockResolvedValue(undefined);
+    render(<ContentEditorCanvas contentId="p1" listHref={LIST_VIEW} />);
+    await screen.findByRole("textbox", { name: "Title" });
+
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(api.deletePost).toHaveBeenCalledWith("p1"));
+    expect(router.replace).toHaveBeenCalledWith(LIST_VIEW);
+  });
+
+  it("the not-found screen links back to the list view the item was opened from", async () => {
+    api.getPost.mockRejectedValue(new ApiError("NOT_FOUND", "Not found", 404));
+    render(<ContentEditorCanvas contentId="gone" listHref={LIST_VIEW} />);
+
+    const link = await screen.findByRole("link", { name: "Back to content" });
+    expect(link.getAttribute("href")).toBe(LIST_VIEW);
+  });
+
+  it("the not-found screen links to plain /content without a list view", async () => {
+    api.getPost.mockRejectedValue(new ApiError("NOT_FOUND", "Not found", 404));
+    render(<ContentEditorCanvas contentId="gone" />);
+
+    const link = await screen.findByRole("link", { name: "Back to content" });
+    expect(link.getAttribute("href")).toBe("/content");
   });
 });
