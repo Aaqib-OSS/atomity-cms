@@ -47,7 +47,8 @@ export function MediaPickerModal({ title = "Choose an image", onSelect, onClose 
     const needle = query.trim().toLowerCase();
     return !needle || m.originalFilename.toLowerCase().includes(needle) || m.altText.toLowerCase().includes(needle);
   });
-  const selected = media.data?.find((m) => m.id === selectedId) ?? null;
+  // Keep the selected ID when a search hides it, but only offer a visible image for insertion.
+  const selected = media.error ? null : (items.find((m) => m.id === selectedId) ?? null);
 
   const upload = async (file: File) => {
     setUploading(true);
@@ -129,7 +130,7 @@ export function MediaPickerModal({ title = "Choose an image", onSelect, onClose 
       ) : (
         <div role="listbox" aria-label="Images" className="grid grid-cols-4 gap-2.5">
           {items.map((item) => {
-            const isSelected = item.id === selectedId;
+            const isSelected = item.id === selected?.id;
             return (
               <button
                 key={item.id}
