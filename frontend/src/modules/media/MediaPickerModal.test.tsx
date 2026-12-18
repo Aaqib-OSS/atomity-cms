@@ -117,6 +117,71 @@ describe("MediaPickerModal", () => {
     vi.restoreAllMocks();
   });
 
+  it("prevents insertion while the selected image is filtered out", async () => {
+    const diagram: Media = {
+      ...uploadedMedia,
+      id: "media-2",
+      originalFilename: "diagram.png",
+      altText: "Flow diagram",
+    };
+    const onSelect = vi.fn();
+    vi.mocked(listMedia).mockResolvedValue([uploadedMedia, diagram]);
+
+    render(<PickerHarness onSelect={onSelect} />);
+
+    const image = await screen.findByRole("option", { name: /image\.png/ });
+    const useImage = screen.getByRole<HTMLButtonElement>("button", { name: "Use image" });
+    fireEvent.click(image);
+    expect(image.getAttribute("aria-selected")).toBe("true");
+    expect(useImage.disabled).toBe(false);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search images" }), {
+      target: { value: "  FLOW  " },
+    });
+
+    expect(screen.queryByRole("option", { name: /image\.png/ })).toBeNull();
+    const visibleImage = screen.getByRole("option", { name: /diagram\.png/ });
+    expect(visibleImage.getAttribute("aria-selected")).toBe("false");
+    expect(useImage.disabled).toBe(true);
+    fireEvent.click(useImage);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    fireEvent.click(visibleImage);
+    expect(visibleImage.getAttribute("aria-selected")).toBe("true");
+    expect(useImage.disabled).toBe(false);
+    fireEvent.click(useImage);
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(diagram);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("disables insertion for zero results and restores the selection when search is cleared", async () => {
+    const onSelect = vi.fn();
+    vi.mocked(listMedia).mockResolvedValue([uploadedMedia]);
+
+    render(<PickerHarness onSelect={onSelect} />);
+
+    fireEvent.click(await screen.findByRole("option", { name: /image\.png/ }));
+    const search = screen.getByRole("searchbox", { name: "Search images" });
+    const useImage = screen.getByRole<HTMLButtonElement>("button", { name: "Use image" });
+
+    fireEvent.change(search, { target: { value: "test image" } });
+    expect(screen.getByRole("option", { name: /image\.png/ }).getAttribute("aria-selected")).toBe("true");
+    expect(useImage.disabled).toBe(false);
+
+    fireEvent.change(search, { target: { value: "missing" } });
+    expect(screen.getByText("No images match")).toBeTruthy();
+    expect(screen.queryByRole("listbox", { name: "Images" })).toBeNull();
+    expect(useImage.disabled).toBe(true);
+    fireEvent.click(useImage);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.getByRole("option", { name: /image\.png/ }).getAttribute("aria-selected")).toBe("true");
+    expect(useImage.disabled).toBe(false);
+    fireEvent.click(useImage);
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(uploadedMedia);
+  });
+
   it("does not insert an image when cancelled during upload", async () => {
     const pendingUpload = deferred<Media>();
     const onSelect = vi.fn();
