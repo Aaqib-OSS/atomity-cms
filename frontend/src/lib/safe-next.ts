@@ -3,7 +3,8 @@ const FALLBACK = "/content";
 
 /** Returns a canonical in-app path for the post-login redirect, or `/content`. */
 export function safeNext(next: string | undefined): string {
-  if (!next || !next.startsWith("/")) return FALLBACK;
+  // `next` comes from the URL, so check the type at runtime too: a non-string must never reach `.startsWith`.
+  if (typeof next !== "string" || !next.startsWith("/")) return FALLBACK;
 
   try {
     const parsed = new URL(next, SAFE_NEXT_ORIGIN);
