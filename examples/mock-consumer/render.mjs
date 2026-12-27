@@ -73,6 +73,8 @@ function renderMarks(html, marks) {
         return `<code>${inner}</code>`;
       case "link":
         return `<a href="${esc(safeUrl(mark.attrs?.href))}" rel="noopener noreferrer">${inner}</a>`;
+      case "underline":
+        return `<u>${inner}</u>`;
       default:
         return inner;
     }

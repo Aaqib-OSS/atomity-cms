@@ -52,3 +52,67 @@ test("unknown nodes keep their text and bad input renders nothing", () => {
   assert.equal(renderNode(null), "");
   assert.equal(renderNode("nope"), "");
 });
+
+test("renders standalone underline mark", () => {
+  assert.equal(renderNode(p(text("note", [{ type: "underline" }]))), "<p><u>note</u></p>");
+});
+
+test("composes underline with bold, italic, strike and code in exact mark order", () => {
+  assert.equal(
+    renderNode(p(text("a", [{ type: "underline" }, { type: "bold" }]))),
+    "<p><strong><u>a</u></strong></p>",
+  );
+  assert.equal(
+    renderNode(p(text("a", [{ type: "bold" }, { type: "underline" }]))),
+    "<p><u><strong>a</strong></u></p>",
+  );
+  assert.equal(
+    renderNode(p(text("a", [{ type: "underline" }, { type: "italic" }]))),
+    "<p><em><u>a</u></em></p>",
+  );
+  assert.equal(
+    renderNode(p(text("a", [{ type: "italic" }, { type: "underline" }]))),
+    "<p><u><em>a</em></u></p>",
+  );
+  assert.equal(
+    renderNode(p(text("a", [{ type: "underline" }, { type: "strike" }]))),
+    "<p><s><u>a</u></s></p>",
+  );
+  assert.equal(
+    renderNode(p(text("a", [{ type: "code" }, { type: "underline" }]))),
+    "<p><u><code>a</code></u></p>",
+  );
+});
+
+test("composes underline with valid and unsafe links", () => {
+  assert.equal(
+    renderNode(p(text("site", [{ type: "underline" }, { type: "link", attrs: { href: "https://atomity.de" } }]))),
+    '<p><a href="https://atomity.de" rel="noopener noreferrer"><u>site</u></a></p>',
+  );
+  assert.equal(
+    renderNode(p(text("site", [{ type: "link", attrs: { href: "https://atomity.de" } }, { type: "underline" }]))),
+    '<p><u><a href="https://atomity.de" rel="noopener noreferrer">site</a></u></p>',
+  );
+  assert.equal(
+    renderNode(p(text("x", [{ type: "underline" }, { type: "link", attrs: { href: "javascript:alert(1)" } }]))),
+    '<p><a href="#" rel="noopener noreferrer"><u>x</u></a></p>',
+  );
+});
+
+test("preserves HTML escaping inside underline marks", () => {
+  assert.equal(
+    renderNode(p(text('<script>&"a\'</script>', [{ type: "underline" }]))),
+    "<p><u>&lt;script&gt;&amp;&quot;a&#39;&lt;/script&gt;</u></p>",
+  );
+});
+
+test("ignores unknown marks when combined with underline", () => {
+  assert.equal(
+    renderNode(p(text("kept", [{ type: "underline" }, { type: "futureMark" }]))),
+    "<p><u>kept</u></p>",
+  );
+  assert.equal(
+    renderNode(p(text("kept", [{ type: "futureMark" }, { type: "underline" }]))),
+    "<p><u>kept</u></p>",
+  );
+});
