@@ -13,6 +13,6 @@ export function validateImageFile(file: File): void {
     throw new ApiError("UNSUPPORTED_TYPE", `${file.name}: only JPEG, PNG, WebP and GIF images are supported.`, 415);
   }
   if (file.size > MAX_IMAGE_BYTES) {
-    throw new ApiError("FILE_TOO_LARGE", `${file.name} is ${formatBytes(file.size)} — the limit is ${formatBytes(MAX_IMAGE_BYTES)}.`, 413);
+    throw new ApiError("FILE_TOO_LARGE", `${file.name} is ${formatBytes(file.size, "up")} — the limit is ${formatBytes(MAX_IMAGE_BYTES)}.`, 413);
   }
 }

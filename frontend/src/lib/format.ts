@@ -28,10 +28,17 @@ export function timeAgo(iso: string): string {
   return formatDate(iso);
 }
 
-export function formatBytes(bytes: number): string {
+/**
+ * "512 B", "340 KB", "2.4 MB". The unit is chosen after rounding, so a size just under 1 MB reads "1 MB" rather
+ * than "1024 KB". With `rounding: "up"` the result is never below the real size: use it in a message that sets a
+ * size against a limit, where "10 MB, the limit is 10 MB" would explain nothing.
+ */
+export function formatBytes(bytes: number, rounding: "nearest" | "up" = "nearest"): string {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${Number((bytes / (1024 * 1024)).toFixed(1))} MB`;
+  const kilobytes = rounding === "up" ? Math.ceil(bytes / 1024) : Math.round(bytes / 1024);
+  if (kilobytes < 1024) return `${kilobytes} KB`;
+  const megabytes = bytes / (1024 * 1024);
+  return `${rounding === "up" ? Math.ceil(megabytes * 10) / 10 : Number(megabytes.toFixed(1))} MB`;
 }
 
 export function initials(name: string): string {
