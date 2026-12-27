@@ -265,16 +265,32 @@ function ContentEditor({
   // Whether the stored draft now holds this visit's edits instead of the pending draft. Set only after
   // a successful write, so a failed write never lets Save delete the intact pending draft.
   const draftSuperseded = useRef(false);
+  // Only remove a draft written by this editor instance, and only while it is unchanged in storage.
+  const sessionDraft = useRef<{ key: string; value: string } | null>(null);
 
   useEffect(() => {
-    if (!dirty) return;
-    if (!recoveryDraft) {
-      writeRecoveryDraft(recoveryId, form, post?.version ?? null);
+    const key = `atomity:content-recovery:${recoveryId ?? "new"}`;
+    if (!dirty) {
+      const written = sessionDraft.current;
+      if (written?.key === key) {
+        try {
+          if (localStorage.getItem(key) === written.value) removeRecoveryDraft(recoveryId);
+        } catch {
+          // Storage can be unavailable; leave the draft intact.
+        }
+        sessionDraft.current = null;
+      }
       return;
     }
-    if (snapshotOf(form) === mountSnapshot.current) return;
+    if (recoveryDraft && snapshotOf(form) === mountSnapshot.current) return;
     if (writeRecoveryDraft(recoveryId, form, post?.version ?? null)) {
-      draftSuperseded.current = true;
+      if (recoveryDraft) draftSuperseded.current = true;
+      try {
+        const value = localStorage.getItem(key);
+        sessionDraft.current = value === null ? null : { key, value };
+      } catch {
+        sessionDraft.current = null;
+      }
     }
   }, [recoveryId, dirty, form, post?.version, recoveryDraft]);
 

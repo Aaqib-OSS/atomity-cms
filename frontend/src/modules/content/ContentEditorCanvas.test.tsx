@@ -57,13 +57,20 @@ vi.mock("./EditorSidebar", async (importOriginal) => {
   const MockSidebar = ({
                     form,
                     onSlugChange,
+                    onExcerptChange,
                     onFieldChange,
                   }: {
-    form?: { slug?: string; fields?: Record<string, unknown> };
+    form?: { slug?: string; excerpt?: string; fields?: Record<string, unknown> };
     onSlugChange?: (slug: string) => void;
+    onExcerptChange?: (excerpt: string) => void;
     onFieldChange?: (name: string, value: string) => void;
   }) => (
     <>
+      <textarea
+        aria-label="Excerpt"
+        value={form?.excerpt ?? ""}
+        onChange={(e) => onExcerptChange?.(e.target.value)}
+      />
       <input
         id="slug"
         value={form?.slug ?? ""}
@@ -690,6 +697,134 @@ describe("ContentEdiorCanvas : Issue #4", () => {
       expect(saved).not.toBeNull();
       expect(JSON.parse(saved!).form.title).toBe("Freshly Typed Title");
     });
+  });
+
+  it("removes a reverted saved item's recovery draft and does not offer it on reopen", async () => {
+    await loadEditor();
+    const original = titleValue();
+    editTitle("Temporary edit");
+    await waitFor(() => expect(storedDraft("p1")?.form.title).toBe("Temporary edit"));
+    editTitle(original);
+    await waitFor(() => expect(storedDraft("p1")).toBeNull());
+    editTitle("Another edit");
+    await waitFor(() => expect(storedDraft("p1")?.form.title).toBe("Another edit"));
+    editTitle(original);
+    await waitFor(() => expect(storedDraft("p1")).toBeNull());
+    cleanup();
+    await loadEditor();
+    expect(screen.queryByText(/An unsaved recovery draft is available/)).toBeNull();
+  });
+
+  it("removes a reverted new item's recovery draft and persists later edits", async () => {
+    render(<ContentEditorCanvas initialType="news" />);
+    await screen.findByRole("textbox", { name: "Title" });
+    editTitle("Temporary edit");
+    await waitFor(() => expect(storedDraft("new")?.form.title).toBe("Temporary edit"));
+    editTitle("");
+    await waitFor(() => expect(storedDraft("new")).toBeNull());
+    editTitle("Another edit");
+    await waitFor(() => expect(storedDraft("new")?.form.title).toBe("Another edit"));
+    editTitle("");
+    await waitFor(() => expect(storedDraft("new")).toBeNull());
+    cleanup();
+    render(<ContentEditorCanvas initialType="news" />);
+    await screen.findByRole("textbox", { name: "Title" });
+    expect(screen.queryByText(/An unsaved recovery draft is available/)).toBeNull();
+  });
+
+  it("removes a successfully replaced pending draft after reverting", async () => {
+    storePendingDraft();
+    await loadEditor();
+    await screen.findByText(/An unsaved recovery draft is available/);
+    const original = titleValue();
+    editTitle("Temporary edit");
+    await waitFor(() => expect(storedDraft("p1")?.form.title).toBe("Temporary edit"));
+    editTitle(original);
+    await waitFor(() => expect(storedDraft("p1")).toBeNull());
+  });
+
+  it("preserves a pending draft if a replacement write fails and edits are reverted", async () => {
+    storePendingDraft();
+    const before = localStorage.getItem("atomity:content-recovery:p1");
+    await loadEditor();
+    const original = titleValue();
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("storage unavailable"); });
+    try {
+      editTitle("Temporary edit");
+      await waitFor(() => expect(setItem).toHaveBeenCalledWith(
+        "atomity:content-recovery:p1",
+        expect.any(String),
+      ));
+      expect(localStorage.getItem("atomity:content-recovery:p1")).toBe(before);
+      editTitle(original);
+      expect(localStorage.getItem("atomity:content-recovery:p1")).toBe(before);
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it("preserves a draft written by another tab after this session's write when reverting", async () => {
+    await loadEditor();
+    const original = titleValue();
+    editTitle("This tab's edit");
+    await waitFor(() => expect(storedDraft("p1")?.form.title).toBe("This tab's edit"));
+    storePendingDraft("p1", "Other tab's edit");
+    const otherDraft = localStorage.getItem("atomity:content-recovery:p1");
+    editTitle(original);
+    expect(localStorage.getItem("atomity:content-recovery:p1")).toBe(otherDraft);
+    cleanup();
+    await loadEditor();
+    await screen.findByText(/An unsaved recovery draft is available/);
+    fireEvent.click(screen.getByRole("button", { name: "Restore draft" }));
+    expect(titleValue()).toBe("Other tab's edit");
+  });
+
+  it("removes a reverted Career excerpt recovery draft on reopen", async () => {
+    api.getPost.mockResolvedValue(post({ type: "career" }));
+    await loadEditor();
+    const excerpt = screen.getByRole("textbox", { name: /Excerpt/ });
+    fireEvent.change(excerpt, { target: { value: "temporary QA edit" } });
+    await waitFor(() => expect(storedDraft("p1")?.form.excerpt).toBe("temporary QA edit"));
+    fireEvent.change(excerpt, { target: { value: "" } });
+    await waitFor(() => expect(storedDraft("p1")).toBeNull());
+    cleanup();
+    await loadEditor();
+    expect(screen.queryByText(/An unsaved recovery draft is available/)).toBeNull();
+  });
+
+  it("keeps recovery ownership separate when opening a different item", async () => {
+    const view = render(<ContentEditorCanvas contentId="p1" />);
+    await screen.findByRole("textbox", { name: "Title" });
+    editTitle("First item's edit");
+    await waitFor(() => expect(storedDraft("p1")?.form.title).toBe("First item's edit"));
+    const firstDraft = localStorage.getItem("atomity:content-recovery:p1");
+    storePendingDraft("p2", "Pending second item");
+    const secondDraft = localStorage.getItem("atomity:content-recovery:p2");
+    api.getPost.mockResolvedValue(post({ id: "p2", title: "Second item", slug: "second-item" }));
+    view.rerender(<ContentEditorCanvas contentId="p2" />);
+    await waitFor(() => expect(titleValue()).toBe("Second item"));
+    expect(localStorage.getItem("atomity:content-recovery:p2")).toBe(secondDraft);
+    editTitle("Second item's edit");
+    await waitFor(() => expect(storedDraft("p2")?.form.title).toBe("Second item's edit"));
+    editTitle("Second item");
+    await waitFor(() => expect(storedDraft("p2")).toBeNull());
+    expect(localStorage.getItem("atomity:content-recovery:p1")).toBe(firstDraft);
+  });
+
+  it("uses the saved item's recovery key after creating a new item", async () => {
+    api.createPost.mockResolvedValue(post({ id: "created-82", title: "First draft", slug: "first-draft", version: 1 }));
+    render(<ContentEditorCanvas initialType="news" />);
+    await screen.findByRole("textbox", { name: "Title" });
+    editTitle("First draft");
+    await waitFor(() => expect(storedDraft("new")?.form.title).toBe("First draft"));
+    pressSaveShortcut();
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/content/created-82"));
+    expect(storedDraft("new")).toBeNull();
+    editTitle("Later edit");
+    await waitFor(() => expect(storedDraft("created-82")?.form.title).toBe("Later edit"));
+    editTitle("First draft");
+    await waitFor(() => expect(storedDraft("created-82")).toBeNull());
+    expect(storedDraft("new")).toBeNull();
   });
 
   it("replaces the pending recovery draft with edits made while its banner is visible", async () => {
