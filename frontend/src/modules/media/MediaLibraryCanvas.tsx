@@ -164,8 +164,19 @@ function MediaDetailDialog({ media, onClose, onChanged }: { media: Media; onClos
   const [alt, setAlt] = useState(media.altText);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const inUse = media.usageCount > 0;
   const altTextTooLong = alt.length > maxAltTextLength;
+  const dirty = alt !== media.altText;
+
+  const requestClose = () => {
+    if (saving) return;
+    if (dirty) {
+      setConfirmDiscard(true);
+      return;
+    }
+    onClose();
+  };
 
   const saveAlt = async () => {
     setSaving(true);
@@ -192,7 +203,7 @@ function MediaDetailDialog({ media, onClose, onChanged }: { media: Media; onClos
   return (
     <Modal
       title="Image details"
-      onClose={onClose}
+      onClose={requestClose}
       maxWidth={760}
       footer={
         <>
@@ -205,7 +216,7 @@ function MediaDetailDialog({ media, onClose, onChanged }: { media: Media; onClos
           >
             <Trash2 size={13} aria-hidden /> Delete
           </button>
-          <button type="button" className="btn btn-secondary" onClick={onClose}>
+          <button type="button" className="btn btn-secondary" onClick={requestClose} disabled={saving}>
             Close
           </button>
           <button
@@ -280,6 +291,19 @@ function MediaDetailDialog({ media, onClose, onChanged }: { media: Media; onClos
               toast.error((error as Error).message);
               throw error;
             }
+          }}
+        />
+      )}
+      {confirmDiscard && (
+        <ConfirmDialog
+          title="Discard unsaved changes?"
+          message="You have unsaved alt text changes. Close without saving?"
+          confirmLabel="Discard changes"
+          danger
+          onClose={() => setConfirmDiscard(false)}
+          onConfirm={() => {
+            setConfirmDiscard(false);
+            onClose();
           }}
         />
       )}
