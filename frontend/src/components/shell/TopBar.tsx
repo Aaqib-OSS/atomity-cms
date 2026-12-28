@@ -21,16 +21,23 @@ export function resolveBreadcrumb(pathname: string): Crumb[] {
 export interface TopBarProps {
   breadcrumb: Crumb[];
   onToggleSidebar: () => void;
+  /** Expanded on this viewport: the drawer is open, or the desktop rail is not collapsed. */
+  sidebarExpanded: boolean;
+  sidebarId: string;
+  toggleRef: React.RefObject<HTMLButtonElement | null>;
 }
 
-export function TopBar({ breadcrumb, onToggleSidebar }: TopBarProps) {
+export function TopBar({ breadcrumb, onToggleSidebar, sidebarExpanded, sidebarId, toggleRef }: TopBarProps) {
   return (
     <div className="flex h-[var(--shell-topbar-h)] shrink-0 items-center gap-2.5 border-b-[1.5px] border-line bg-page px-[var(--page-pad)]">
       <button
+        ref={toggleRef}
         type="button"
         onClick={onToggleSidebar}
         title="Toggle sidebar"
         aria-label="Toggle sidebar"
+        aria-expanded={sidebarExpanded}
+        aria-controls={sidebarId}
         className="flex h-[26px] w-[26px] shrink-0 cursor-pointer items-center justify-center rounded-sm border border-line text-muted hover:bg-hover hover:text-ink"
       >
         <PanelLeft size={13} />

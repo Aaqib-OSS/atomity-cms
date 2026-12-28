@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createRef } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NavigationGuardProvider, useBlockNavigation } from "./NavigationGuard";
@@ -35,7 +36,13 @@ function renderSidebar({ collapsed, dirty = false }: { collapsed: boolean; dirty
   return render(
     <NavigationGuardProvider>
       {dirty && <Dirty />}
-      <Sidebar collapsed={collapsed} />
+      <Sidebar
+        collapsed={collapsed}
+        mobileOpen={false}
+        concealed={false}
+        onClose={() => undefined}
+        openerRef={createRef<HTMLButtonElement>()}
+      />
     </NavigationGuardProvider>,
   );
 }
