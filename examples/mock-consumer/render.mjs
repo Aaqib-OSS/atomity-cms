@@ -35,8 +35,12 @@ export function renderNode(node, options = {}) {
     }
     case "bulletList":
       return `<ul>${children()}</ul>`;
-    case "orderedList":
-      return `<ol>${children()}</ol>`;
+    case "orderedList": {
+      // attrs.start is not validated by the backend, so only a real integer reaches the HTML.
+      const start = node.attrs?.start;
+      const attr = Number.isSafeInteger(start) && start !== 1 ? ` start="${start}"` : "";
+      return `<ol${attr}>${children()}</ol>`;
+    }
     case "listItem":
       return `<li>${children()}</li>`;
     case "blockquote":

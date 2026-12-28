@@ -116,3 +116,25 @@ test("ignores unknown marks when combined with underline", () => {
     "<p><u>kept</u></p>",
   );
 });
+
+test("keeps a custom ordered list start number", () => {
+  for (const start of [3, 0, -2]) {
+    assert.equal(renderNode({ type: "orderedList", attrs: { start } }), `<ol start="${start}"></ol>`);
+  }
+});
+
+test("renders a plain ordered list for default or invalid start values", () => {
+  assert.equal(renderNode({ type: "orderedList" }), "<ol></ol>");
+  for (const start of [1, null, 2.5, "3", '3" onclick="alert(1)', 1e21]) {
+    assert.equal(renderNode({ type: "orderedList", attrs: { start } }), "<ol></ol>");
+  }
+});
+
+test("renders list items inside a numbered list with a start", () => {
+  const list = {
+    type: "orderedList",
+    attrs: { start: 3 },
+    content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "Save" }] }] }],
+  };
+  assert.equal(renderNode(list), '<ol start="3"><li><p>Save</p></li></ol>');
+});
