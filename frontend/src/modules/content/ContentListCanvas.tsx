@@ -21,6 +21,7 @@ import { describeDestination, typeLabel } from "./form";
 import { buildListHref, editorHref, isListSortKey, parseListQuery, type ListQuery } from "./listParams";
 
 const PAGE_SIZE = 10;
+const HIDE_ON_NARROW_CARD = "@max-[32rem]:hidden";
 /** How long typing in the search box waits before it is written to the URL (and the list reloads). */
 const SEARCH_DEBOUNCE_MS = 250;
 
@@ -143,8 +144,16 @@ export function ContentListCanvas() {
       sortable: true,
       render: (item) => (
         <div className="min-w-0">
-          <div className={item.title ? "truncate font-semibold" : "truncate font-semibold text-muted italic"}>{item.title || "Untitled"}</div>
+          <div className={`truncate font-semibold @max-[32rem]:whitespace-normal @max-[32rem]:[overflow-wrap:anywhere]${item.title ? "" : " text-muted italic"}`}>
+            {item.title || "Untitled"}
+          </div>
           <div className="truncate font-mono text-[11px] text-muted">/{item.slug}</div>
+          <div className="mt-1 hidden flex-wrap gap-1 @max-[32rem]:flex">
+            <TypeChip className="min-w-0 max-w-full whitespace-normal [overflow-wrap:anywhere]">
+              {typeLabel(types.data, item.type)}
+            </TypeChip>
+            <PostStatusChip status={item.status} />
+          </div>
         </div>
       ),
     },
@@ -152,9 +161,16 @@ export function ContentListCanvas() {
       key: "type",
       header: "Type",
       width: "150px",
+      visibilityClassName: HIDE_ON_NARROW_CARD,
       render: (item) => <TypeChip>{typeLabel(types.data, item.type)}</TypeChip>,
     },
-    { key: "status", header: "Status", width: "112px", render: (item) => <PostStatusChip status={item.status} /> },
+    {
+      key: "status",
+      header: "Status",
+      width: "112px",
+      visibilityClassName: HIDE_ON_NARROW_CARD,
+      render: (item) => <PostStatusChip status={item.status} />,
+    },
     {
       key: "updatedAt",
       header: "Updated",
@@ -220,7 +236,7 @@ export function ContentListCanvas() {
           )}
         </div>
 
-        <div className="px-1">
+        <div className="@container min-w-0 px-1">
           {posts.error ? (
             <div className="p-4">
               <ErrorState title="Couldn't load content" error={posts.error} onRetry={posts.reload} />

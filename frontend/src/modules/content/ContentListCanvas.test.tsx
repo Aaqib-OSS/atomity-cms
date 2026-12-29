@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Page } from "@/types/api";
 import type { PostListParams, PostSummary } from "@/types/post";
@@ -122,6 +122,51 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+});
+
+// jsdom checks the responsive markup. Real viewport behaviour is verified in a browser.
+describe("ContentListCanvas : compact table structure", () => {
+  const hiddenOnNarrowCard = "@max-[32rem]:hidden";
+
+  it("pairs the compact metadata with the visibility classes on the wide columns", async () => {
+    renderList("/content");
+    await listLoaded();
+
+    const table = screen.getByRole("table", { name: "Content" }) as HTMLTableElement;
+    const columns = table.querySelectorAll("col");
+    const header = table.rows[0];
+    const row = table.rows[1];
+    expect(table.parentElement?.classList.contains("@container")).toBe(true);
+
+    for (const index of [1, 2]) {
+      expect(columns[index].classList.contains(hiddenOnNarrowCard)).toBe(true);
+      expect(header.cells[index].classList.contains(hiddenOnNarrowCard)).toBe(true);
+      expect(row.cells[index].classList.contains(hiddenOnNarrowCard)).toBe(true);
+    }
+
+    const title = within(row.cells[0]);
+    const compactMetadata = title.getByText("draft").parentElement;
+    expect(compactMetadata?.textContent).toContain(row.cells[1].textContent);
+    expect(compactMetadata?.classList.contains("hidden")).toBe(true);
+    expect(compactMetadata?.classList.contains("@max-[32rem]:flex")).toBe(true);
+    expect(within(header.cells[0]).getByRole("button", { name: "Title" })).toBeTruthy();
+    expect(within(header.cells[3]).getByRole("button", { name: "Updated" })).toBeTruthy();
+
+    fireEvent.keyDown(row, { key: "Enter" });
+    expect(nav.push).toHaveBeenCalledWith("/content/p1");
+  });
+
+  it("uses the same responsive visibility in the loading rows", () => {
+    renderList("/content");
+
+    const table = screen.getByRole("table", { name: "Content" }) as HTMLTableElement;
+    const loadingRows = Array.from(table.tBodies[0].rows);
+    expect(loadingRows.length).toBeGreaterThan(0);
+    for (const row of loadingRows) {
+      expect(row.cells[1].classList.contains(hiddenOnNarrowCard)).toBe(true);
+      expect(row.cells[2].classList.contains(hiddenOnNarrowCard)).toBe(true);
+    }
+  });
 });
 
 describe("ContentListCanvas : state comes from the URL", () => {

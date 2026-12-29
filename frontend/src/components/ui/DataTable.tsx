@@ -9,6 +9,8 @@ export interface DataTableColumn<T> {
   /** Makes the header a sort control; needs `sort` and `onSortChange` on the table. */
   sortable?: boolean;
   className?: string;
+  /** Responsive visibility class shared by the column sizing, header, and every cell. */
+  visibilityClassName?: string;
   render: (row: T) => React.ReactNode;
 }
 
@@ -51,7 +53,7 @@ export function DataTable<T>({
       <caption className="sr-only">{caption}</caption>
       <colgroup>
         {columns.map((c) => (
-          <col key={c.key} style={{ width: c.width }} />
+          <col key={c.key} className={c.visibilityClassName} style={{ width: c.width }} />
         ))}
       </colgroup>
       <thead>
@@ -67,6 +69,7 @@ export function DataTable<T>({
                 className={cn(
                   "border-b border-line px-3 py-2 text-[11.5px] font-bold whitespace-nowrap text-muted",
                   c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : "text-left",
+                  c.visibilityClassName,
                 )}
               >
                 {sortable ? (
@@ -93,7 +96,7 @@ export function DataTable<T>({
           ? Array.from({ length: skeletonRows }, (_, i) => (
               <tr key={`skeleton-${i}`}>
                 {columns.map((c) => (
-                  <td key={c.key} className="border-b border-line px-3 py-3">
+                  <td key={c.key} className={cn("border-b border-line px-3 py-3", c.visibilityClassName)}>
                     <div className="skeleton h-3.5 w-3/4" />
                   </td>
                 ))}
@@ -124,6 +127,7 @@ export function DataTable<T>({
                       "border-b border-line px-3 py-2.5 align-middle text-[12.5px]",
                       c.align === "right" ? "text-right" : c.align === "center" ? "text-center" : "text-left",
                       c.className,
+                      c.visibilityClassName,
                     )}
                   >
                     {c.render(row)}
