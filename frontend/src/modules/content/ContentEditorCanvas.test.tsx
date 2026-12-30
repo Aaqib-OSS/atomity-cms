@@ -1845,3 +1845,225 @@ describe("ContentEditorCanvas : duplicate action (Issue #88)", () => {
     expect(duplicateItem.disabled).toBe(true);
   });
 });
+
+describe("ContentEditorCanvas : leaving PUBLISHED with incomplete edits (Issue #100)", () => {
+  const FIELDS = {
+    department: "Engineering",
+    location: "Remote",
+    employmentType: "intern",
+    applyUrl: "https://example.org/apply",
+  };
+
+  // The real sidebar renders the Career inputs.
+  beforeEach(() => {
+    sidebar.real = true;
+    api.getPost.mockResolvedValue(career());
+  });
+  afterEach(() => {
+    sidebar.real = false;
+  });
+
+  function career(overrides: Partial<Post> = {}): Post {
+    return post({ type: "career", status: "PUBLISHED", fields: FIELDS, ...overrides });
+  }
+
+  const ACTIONS = [
+    { name: "Unpublish", status: "DRAFT", call: api.unpublishPost, done: "Moved back to drafts." },
+    { name: "Archive", status: "ARCHIVED", call: api.archivePost, done: "Archived." },
+  ] as const;
+
+  const GAPS = [
+    { gap: "a required field", clear: () => setLabelled("Department", ""), sent: { fields: { ...FIELDS, department: undefined } } },
+    { gap: "the title", clear: () => editTitle(""), sent: { title: "" } },
+  ];
+
+  function setLabelled(label: string, value: string) {
+    fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
+  }
+
+  function labelledValue(label: string) {
+    return (screen.getByLabelText(new RegExp(`^${label}`)) as HTMLInputElement).value;
+  }
+
+  function run(action: string) {
+    if (action === "Archive") {
+      fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Archive" }));
+    } else {
+      fireEvent.click(screen.getByRole("button", { name: action }));
+    }
+  }
+
+  function button(name: string) {
+    return screen.getByRole("button", { name }) as HTMLButtonElement;
+  }
+
+  describe.each(ACTIONS)("$name", ({ name, status, call, done }) => {
+    it.each(GAPS)("changes the status first, then saves edits missing $gap", async ({ clear, sent }) => {
+      call.mockResolvedValue(career({ status, version: 4 }));
+      api.updatePost.mockResolvedValue(career({ status, version: 5, ...(sent as Partial<Post>) }));
+      await loadEditor();
+      clear();
+      run(name);
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith(done));
+      expect(toast.success).toHaveBeenCalledTimes(1);
+      expect(call).toHaveBeenCalledExactlyOnceWith("p1");
+      expect(api.updatePost).toHaveBeenCalledTimes(1);
+      const [id, request] = api.updatePost.mock.calls[0];
+      expect(id).toBe("p1");
+      expect(request.version).toBe(4);
+      if (sent.fields) expect(request.fields.department).toBeFalsy();
+      else expect(request.title).toBe("");
+      expect(call.mock.invocationCallOrder[0]).toBeLessThan(api.updatePost.mock.invocationCallOrder[0]);
+      expect(screen.queryByText("Can't publish yet")).toBeNull();
+      expect(screen.queryByText("Unsaved changes")).toBeNull();
+      expect(readRecoveryDraft("p1")).toBeNull();
+    });
+
+    it("saves edits missing the body after the status change", async () => {
+      storePendingDraft();
+      api.getPost.mockResolvedValue(post({ status: "PUBLISHED" }));
+      call.mockResolvedValue(post({ status, version: 4 }));
+      api.updatePost.mockResolvedValue(post({ status, version: 5 }));
+      await loadEditor();
+      fireEvent.click(button("Restore draft"));
+      run(name);
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith(done));
+      expect(call.mock.invocationCallOrder[0]).toBeLessThan(api.updatePost.mock.invocationCallOrder[0]);
+      expect(api.updatePost.mock.calls[0][1]).toMatchObject({ version: 4, content: { content: [{ type: "paragraph" }] } });
+    });
+
+    it("sends no save when someone else changed the item, and stays locked until a reload", async () => {
+      call.mockResolvedValue(career({ status, version: 5, excerpt: "Someone else's work" }));
+      await loadEditor();
+      setLabelled("Department", "");
+      run(name);
+
+      expect(await screen.findByText("Newer version available")).toBeTruthy();
+      const done = status === "ARCHIVED" ? "archived" : "unpublished";
+      expect(screen.getByText(new RegExp(`^This item was ${done}, but your edits weren't saved`))).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Unpublish" })).toBeNull();
+      expect(button(status === "ARCHIVED" ? "Save" : "Save draft").disabled).toBe(true);
+      pressSaveShortcut();
+      await act(async () => {});
+      expect(api.updatePost).not.toHaveBeenCalled();
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(labelledValue("Department")).toBe("");
+      expect(readRecoveryDraft("p1")?.baseVersion).toBe(3);
+      expect(readRecoveryDraft("p1")?.form.fields.department).toBeFalsy();
+    });
+
+    it("keeps the edits when the save after the status change fails, and saves them on retry", async () => {
+      call.mockResolvedValue(career({ status, version: 4 }));
+      api.updatePost.mockRejectedValueOnce(new ApiError("NETWORK_ERROR", "Offline", 500));
+      await loadEditor();
+      setLabelled("Department", "");
+      run(name);
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Offline"));
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(screen.getByText("Unsaved changes")).toBeTruthy();
+      expect(labelledValue("Department")).toBe("");
+      expect(readRecoveryDraft("p1")?.baseVersion).toBe(4);
+
+      api.updatePost.mockResolvedValue(career({ status, version: 5 }));
+      fireEvent.click(button(status === "ARCHIVED" ? "Save" : "Save draft"));
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Changes saved."));
+      expect(api.updatePost.mock.calls[1][1].version).toBe(4);
+      expect(call).toHaveBeenCalledTimes(1);
+    });
+
+    it("stays locked from the status change until the save is done", async () => {
+      const statusRequest = deferred<Post>();
+      const saveRequest = deferred<Post>();
+      call.mockReturnValue(statusRequest.promise);
+      api.updatePost.mockReturnValue(saveRequest.promise);
+      await loadEditor();
+      setLabelled("Department", "");
+
+      const tryEverything = () => {
+        expect(button("Unpublish").disabled).toBe(true);
+        expect(button("Update").disabled).toBe(true);
+        run("Unpublish");
+        run("Archive");
+        pressSaveShortcut();
+      };
+      run(name);
+      run(name);
+      tryEverything();
+      expect(api.updatePost).not.toHaveBeenCalled();
+
+      await act(async () => statusRequest.resolve(career({ status, version: 4 })));
+      tryEverything();
+
+      await act(async () => saveRequest.resolve(career({ status, version: 5 })));
+      expect(api.unpublishPost.mock.calls.length + api.archivePost.mock.calls.length).toBe(1);
+      expect(api.updatePost).toHaveBeenCalledTimes(1);
+      expect(toast.success).toHaveBeenCalledExactlyOnceWith(done);
+    });
+
+    it("sends no save when the status change fails", async () => {
+      call.mockRejectedValue(new ApiError("NETWORK_ERROR", "Offline", 500));
+      await loadEditor();
+      setLabelled("Department", "");
+      run(name);
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Offline"));
+      expect(api.updatePost).not.toHaveBeenCalled();
+      expect(button("Unpublish").disabled).toBe(false);
+      expect(labelledValue("Department")).toBe("");
+      expect(readRecoveryDraft("p1")).not.toBeNull();
+    });
+
+    it("sends nothing while a value is malformed", async () => {
+      await loadEditor();
+      setLabelled("Department", "");
+      setLabelled("Apply URL", "not a url");
+      run(name);
+
+      expect(toast.error).toHaveBeenCalledWith("Fix the highlighted fields before saving.");
+      await act(async () => {});
+      expect(call).not.toHaveBeenCalled();
+      expect(api.updatePost).not.toHaveBeenCalled();
+    });
+
+    it("still saves complete edits before the status change", async () => {
+      api.updatePost.mockResolvedValue(career({ version: 4, title: "Complete edit" }));
+      call.mockResolvedValue(career({ status, version: 5, title: "Complete edit" }));
+      await loadEditor();
+      editTitle("Complete edit");
+      run(name);
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith(done));
+      expect(api.updatePost.mock.calls[0][1].version).toBe(3);
+      expect(api.updatePost.mock.invocationCallOrder[0]).toBeLessThan(call.mock.invocationCallOrder[0]);
+    });
+
+    it("changes only the status of an unedited item", async () => {
+      call.mockResolvedValue(career({ status, version: 4 }));
+      await loadEditor();
+      run(name);
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith(done));
+      expect(api.updatePost).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    { name: "Publish", from: "DRAFT", to: "PUBLISHED", call: api.publishPost, title: "Complete edit" },
+    { name: "Restore", from: "ARCHIVED", to: "DRAFT", call: api.unpublishPost, title: "" },
+  ] as const)("$name still saves first", async ({ name, from, to, call, title }) => {
+    api.getPost.mockResolvedValue(career({ status: from }));
+    api.updatePost.mockResolvedValue(career({ status: from, version: 4, title }));
+    call.mockResolvedValue(career({ status: to, version: 5, title }));
+    await loadEditor();
+    editTitle(title);
+    run(name);
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+    expect(api.updatePost.mock.calls[0][1].version).toBe(3);
+    expect(api.updatePost.mock.invocationCallOrder[0]).toBeLessThan(call.mock.invocationCallOrder[0]);
+  });
+});

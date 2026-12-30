@@ -61,6 +61,13 @@ export interface ContentEditorCanvasProps {
   listHref?: string;
 }
 const EMPTY_ERRORS: FormErrors = { fields: {} };
+
+/** Said when a status change went through but the edits weren't sent, because the item had changed meanwhile. */
+function statusChangedConflictMessage(updated: Post): string {
+  const done = updated.status === "ARCHIVED" ? "archived" : "unpublished";
+  return `This item was ${done}, but your edits weren't saved because someone else changed it while you were editing. Reload to get the latest version. Until then, your edits stay on this page.`;
+}
+
 function PostActionsMenu({
   canDuplicate,
   duplicateDisabled,
@@ -347,8 +354,13 @@ function ContentEditor({
     }
   };
 
-  /** Saves the form; resolves to the saved item, or null if it couldn't be saved. */
-  const save = async (options: { quiet?: boolean; stayOnNew?: boolean } = {}): Promise<Post | null> => {
+  /**
+   * Saves the form; resolves to the saved item, or null if it couldn't be saved.
+   * With `statusFirst`, that status change runs before the save, under the same lock.
+   */
+  const save = async (
+    options: { quiet?: boolean; stayOnNew?: boolean; statusFirst?: (id: string) => Promise<Post> } = {},
+  ): Promise<Post | null> => {
     // Do not save during an active request, another editor action,
     // or an unresolved version conflict.
     if (savingRef.current || saveDisabled) {
@@ -368,10 +380,21 @@ function ContentEditor({
     // Acquire the lock synchronously.
     savingRef.current = true;
     const sent = form;
-    setBusy("save");
+    let moved: Post | null = null;
+    setBusy(options.statusFirst ? "status" : "save");
     try {
+      if (post && options.statusFirst) {
+        moved = await options.statusFirst(post.id);
+        if (moved.version !== post.version + 1) {
+          // Status changes don't check the version, so saving with the returned one would overwrite
+          // someone else's work. Keep the loaded version: only a reload may continue from here.
+          setPost({ ...moved, version: post.version });
+          reportFailure({ kind: "conflict", message: statusChangedConflictMessage(moved) });
+          return null;
+        }
+      }
       const saved = post
-        ? await updatePost(post.id, toRequest(sent, type, post.version))
+        ? await updatePost(post.id, toRequest(sent, type, (moved ?? post).version))
         : await createPost(toRequest(sent, type));
       setPost(saved);
       // The server now holds what was sent (with the slug it may have filled in). Edits made
@@ -388,6 +411,8 @@ function ContentEditor({
       if (!post && !options.stayOnNew) router.replace(`/content/${saved.id}`);
       return saved;
     } catch (error) {
+      // The status change went through even though the save didn't.
+      if (moved) setPost(moved);
       reportFailure(describeError(error, type));
       return null;
     } finally {
@@ -413,8 +438,16 @@ function ContentEditor({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  /** Status changes act on the saved item, so unsaved edits (or a new item) are saved first. */
+  /**
+   * Status changes act on the saved item, so unsaved edits (or a new item) are saved first. The exception
+   * is a published item with incomplete edits: the server only accepts those once it is no longer published.
+   */
   const changeStatus = async (action: (id: string) => Promise<Post>, success: string, kind: Busy) => {
+    if (savingRef.current) return;
+    if (status === "PUBLISHED" && dirty && problems.length > 0) {
+      if (await save({ quiet: true, statusFirst: action })) toast.success(success);
+      return;
+    }
     const wasNew = !post;
     const current = dirty || wasNew ? await save({ quiet: true, stayOnNew: true }) : post;
     if (!current) return;
