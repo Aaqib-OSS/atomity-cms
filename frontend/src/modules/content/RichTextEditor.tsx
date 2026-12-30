@@ -29,6 +29,7 @@ import { MediaPickerModal } from "@/modules/media/MediaPickerModal";
 import type { ContentDoc } from "@/types/content";
 import { editorExtensions } from "./extensions";
 import { insertImage } from "./insertImage";
+import { isValidLinkHref } from "./linkHref";
 
 export interface RichTextEditorProps {
   value: ContentDoc;
@@ -196,7 +197,7 @@ function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () => void }
   const existing = (editor.getAttributes("link").href as string | undefined) ?? "";
   const [href, setHref] = useState(existing);
   const trimmed = href.trim();
-  const valid = /^(https?:\/\/|mailto:|\/|#)\S*$/i.test(trimmed);
+  const valid = isValidLinkHref(trimmed);
 
   const apply = () => {
     if (!trimmed) {
@@ -256,7 +257,9 @@ function LinkDialog({ editor, onClose }: { editor: Editor; onClose: () => void }
           aria-invalid={Boolean(trimmed) && !valid}
         />
         <p className="text-[11px] text-muted">
-          {trimmed && !valid ? "Start with https://, http://, mailto:, / or #." : "Select text first to turn it into a link."}
+          {trimmed && !valid
+            ? "Enter a valid https:// or http:// URL, mailto: address, /path, or #section."
+            : "Select text first to turn it into a link."}
         </p>
       </form>
     </Modal>
